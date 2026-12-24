@@ -136,3 +136,8 @@ only. [docs/TRAINING.md](docs/TRAINING.md) says how a model is rebuilt from anal
 
 The grading programs are built without machine-specific instructions, and `make test` compares the sample game's
 whole review with the saved one, byte for byte, on Linux and on Windows.
+
+## Licence
+
+MIT: see [LICENSE](LICENSE). The libraries the programs are built with are listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -21,5 +21,6 @@ for m in models/*/; do
     done
 done
 cp THIRD_PARTY_NOTICES.md "$DEST/"
+cp LICENSE "$DEST/LICENSE.txt"
 cp third_party/yyjson/LICENSE "$DEST/LICENSE-yyjson.txt"
 echo "packaged into $DEST:"; ls "$DEST/bin" "$DEST/models"
