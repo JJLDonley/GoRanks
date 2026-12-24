@@ -1,0 +1,87 @@
+# Builds the programs on Linux and Windows, grades the sample game (the answers must match the saved ones byte for
+# byte on both), and packs bin/ + models/ for download. A tag v* publishes the two packages as a release.
+name: build
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install
+        run: sudo apt-get update && sudo apt-get install -y build-essential zlib1g-dev liblzma-dev
+      - name: Build
+        run: make -j4
+      - name: Test
+        run: make test
+      - name: Package
+        run: |
+          sh package.sh dist/goranks-linux-x64
+          tar -C dist -czf goranks-linux-x64.tar.gz goranks-linux-x64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: goranks-linux-x64
+          path: goranks-linux-x64.tar.gz
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            make
+            zip
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-xz
+            mingw-w64-ucrt-x86_64-libiconv
+      - name: Build
+        run: make -j4
+      - name: Test
+        run: make test
+      - name: Package
+        run: |
+          sh package.sh dist/goranks-windows-x64
+          cd dist && zip -r ../goranks-windows-x64.zip goranks-windows-x64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: goranks-windows-x64
+          path: goranks-windows-x64.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          pattern: goranks-*
+          merge-multiple: true
+      - name: Checksums
+        working-directory: artifacts
+        run: sha256sum goranks-* > SHA256SUMS && cat SHA256SUMS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pre=""
+          case "${GITHUB_REF_NAME}" in *-*) pre="--prerelease" ;; esac
+          gh release create "${GITHUB_REF_NAME}" artifacts/* --repo "${GITHUB_REPOSITORY}" \
+            --title "GoRanks ${GITHUB_REF_NAME#v}" --generate-notes $pre

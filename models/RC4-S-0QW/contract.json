@@ -1,0 +1,134 @@
+{
+ "name": "RC4-S-0QW",
+ "purpose": "RC4-M-0QW, the quality curves with the win rate first (no network, no ranks), built on the strict B18 pool: the sides of CLEAN-B18-1000-PR1000-16/strict-2. Asked for by the user as RC4-S",
+ "changes_from": {
+  "model": "RC4-M-0QW",
+  "only_change": "the games: the 46,366 sides of the strict B18 pool (Fox ranks, professional and CGOS games; KataGo B18 at 1,000 visits) in place of the TF3 pool of every server"
+ },
+ "games": "the strict B18 pool under the repeated-mistake rule: 46,366 sides (docs/TRAINING.md). Not published",
+ "per_move_table": {
+  "values_a_move": 45,
+  "format": "docs/FORMATS.md, \"Per-move dump\""
+ },
+ "games_kept": [
+  "even",
+  "100+ moves",
+  "players checked"
+ ],
+ "code": [
+  "models/RC4-S-0QW/rc4_winrate_first.js",
+  "models/RC4-S-0QW/rc4_grade.js"
+ ],
+ "settings": {
+  "passes": "until nothing moves (at most 300 rounds), redrawn until the share of the points is right within 2 % (at most 60 turns)",
+  "starts": "one: there is no chance in this training"
+ },
+ "train": [
+  [
+   "node",
+   "models/RC4-S-0QW/rc4_winrate_first.js",
+   "M",
+   "RC4-S-0QW",
+   "{MOVES}",
+   "{STRIDE}",
+   "{LABELS}",
+   "{OUT}"
+  ]
+ ],
+ "grade": [
+  "node",
+  "models/RC4-S-0QW/rc4_grade.js",
+  "models/RC4-S-0QW/rc4_winrate_first.js",
+  "{MODEL}",
+  "{GAMES}",
+  "{GSTRIDE}",
+  "{CSV}"
+ ],
+ "outputs": {
+  "model": "model.json",
+  "grades": "grades.csv",
+  "second": "same every time"
+ },
+ "frozen": "2026-12-24",
+ "rules": {
+  "quality": {
+   "rule": "A grade says how well that game was played. No verdict from rank separation, the winner, another program or another model: there is no standard rating to compare with",
+   "checked": "by reading the code and the tables"
+  },
+  "ranks-unread": {
+   "rule": "Declared ranks and results are never read in the training",
+   "checked": "by a test at every training"
+  },
+  "names": {
+   "rule": "Server, players and file name never move a grade",
+   "checked": "by a test at every training"
+  },
+  "pair-points": {
+   "rule": "A mistake needs both: points lost and win rate lost. Points lost alone are no mistake; they count lightly, in the average points lost",
+   "numbers": "a mistake: 0.5 points and 1 % win rate",
+   "checked": "by a test at every training"
+  },
+  "pair-winrate": {
+   "rule": "Win rate lost alone is no mistake; it counts lightly, in the average win rate lost",
+   "numbers": "as above",
+   "checked": "by a test at every training"
+  },
+  "winrate-first": {
+   "rule": "Win rate outweighs points. The size of a mistake is the win rate lost; the average points lost have half the share of the average win rate lost",
+   "numbers": "sizes 1 / 3 / 6 / 12 / 24 %; points : win rate = 0.5 : 1. In decided games lost points still count lightly, against what is usual in that situation",
+   "checked": "by a test at every training"
+  },
+  "fewer-mistakes": {
+   "rule": "Taking a mistake away never lowers a grade",
+   "checked": "by a test at every training"
+  },
+  "repeats": {
+   "rule": "The same mistake made again counts once",
+   "numbers": "src/rank_repeats.c",
+   "checked": "by reading the code and the tables"
+  },
+  "profiles-one": {
+   "rule": "The 17 human profiles count as one parameter",
+   "numbers": "one reading at its own learned weight, no cap",
+   "checked": "by reading the code and the tables"
+  },
+  "base-scale": {
+   "rule": "The RC curves are the base scale: pure statistics of where every measure of a game lands",
+   "checked": "by reading the code and the tables"
+  },
+  "phases": {
+   "rule": "Opening 1-60, middle game 61-150, endgame 151 on; 20 of the player's moves to grade a phase; the overall needs the opening and the middle game",
+   "checked": "by a test at every training"
+  },
+  "curve": {
+   "rule": "The phases are weighted by the length of the game",
+   "numbers": "no endgame: 48/52 at 102 moves, 30/70 from 137. With one: 32/47/21 at 190, 28/42/30 at 215, 23/44/33 at 245, 18/55/27 from 295",
+   "checked": "by reading the code and the tables"
+  },
+  "no-pros-below-pro": {
+   "rule": "No professional is in a rank below the professional level. A side labelled under the professional level is out when its game file is a professional file (fox_pro, fox_top, kd_) or its player is a known professional account (a list of known accounts, by the name in the game file; the list is not published). 955 sides were out by this rule, 952 of them labelled 9d",
+   "checked": "by reading the code and the tables"
+  },
+  "strict-top": {
+   "rule": "The AI, top professional and professional levels only: the lowest quarter of each level is out, by the play itself (the side's place in its level by first-choice rate and by points lost a move, averaged; no model's grade is read). The AI level is CGOS games only. No other level is cut",
+   "checked": "by reading the code and the tables"
+  },
+  "below-the-pros": {
+   "rule": "9d, 8d and 7d: a side above the average professional game is out: best move % and accuracy above, and points lost a move under, the average of the pool's whole professional level (64.4 %, 66.0, 0.70). 930 sides: 634 of 9d, 222 of 8d, 74 of 7d",
+   "checked": "by reading the code and the tables"
+  },
+  "four-signs": {
+   "rule": "Every level below the professional level: a side is out when its game shows all four signs of outside help: best move 70 % or more, accuracy 70 or more (Hawk Eye's, as in LizzieYzy), points lost a move at or under the top professional average (0.56), and a win-rate graph that ends at 90 % or more and never dips more than 10 points under its best so far. 164 sides showed them; 152 of those are 9d, 8d or 7d sides also out by the rule before",
+   "checked": "by reading the code and the tables"
+  },
+  "games": {
+   "rule": "Even games of 100 moves or more, each game once, no banned players",
+   "checked": "by a test at every training"
+  },
+  "steady": {
+   "rule": "Training the same model again gives nearly the same grades (a model against itself, never against another model)",
+   "numbers": "average difference between two starts over the training games, read in ranks afterwards: at most 0.5 in every phase and overall",
+   "checked": "by a test at every training"
+  }
+ }
+}

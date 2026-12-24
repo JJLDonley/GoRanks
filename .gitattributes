@@ -1,0 +1,4 @@
+# the same bytes on every machine: the sample game's answers are compared byte for byte on Windows and Linux
+* text=auto eol=lf
+*.bin binary
+*.gz binary

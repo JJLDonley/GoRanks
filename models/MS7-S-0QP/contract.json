@@ -1,0 +1,136 @@
+{
+ "name": "MS7-S-0QP",
+ "purpose": "MS6-S-0QP made to learn and to grade by stretches, on the strict B18 pool. A stretch is a run of one side's moves in a row, of any length, from one move to all of them, at every place. Every lesson is one of all those stretches, whose place has to tell the side's other moves; every grade is made of the places of all the stretches of its moves. No rank and no result is read",
+ "changes_from": {
+  "model": "MS6-S-0QP",
+  "only_change": "stretches: the lessons are stretches of every length and place, and every grade is made from all the stretches of its moves (N of one move, N-1 of two, ... one of all N). The moves of an endgame under 20 moves count in the overall (with the middle game's). The marks, the totals and the model are unchanged"
+ },
+ "games": "the strict B18 pool: 46,370 sides (docs/TRAINING.md). Not published",
+ "per_move_table": {
+  "values_a_move": 45,
+  "format": "docs/FORMATS.md, \"Per-move dump\""
+ },
+ "games_kept": [
+  "even",
+  "100+ moves",
+  "players checked"
+ ],
+ "code": [
+  "src/rank_stretch.c"
+ ],
+ "settings": {
+  "passes": 60,
+  "starts": "the model is three trainings (starts 1 to 3) averaged, each start's places first put on a common footing (less its mean, over its spread, over the training sides); the second grades are three other trainings (starts 4 to 6). Two single trainings broke the steadiness rule (endgame 0.59, then 0.54 with the averaging over the last steps): they read the kyu range a little differently",
+  "built": "gcc -O3 -march=native -std=gnu17 -static -lm -lpthread (the training; the shipped grader is built without -march, see the Makefile)",
+  "kept_out": "one game in 20 is kept out of the training and looked at afterwards",
+  "averaged": "the model is the average of its numbers over the last three tenths of the training steps, and the step size falls to a fiftieth: two starts then differ less (the first run, 2026-12-24, broke the steadiness rule in the endgame at 0.59)"
+ },
+ "train": [
+  [
+   "bin/rank_stretch",
+   "train",
+   "{OUT}",
+   "{MOVES}",
+   "{STRIDE}",
+   "{LABELS}",
+   "{PASSES}"
+  ]
+ ],
+ "grade": [
+  "bin/rank_stretch",
+  "grade",
+  "{MODEL}",
+  "{GAMES}",
+  "{GSTRIDE}",
+  "{CSV}"
+ ],
+ "outputs": {
+  "model": "model.bin",
+  "grades": "grades.csv",
+  "second": "second.csv"
+ },
+ "frozen": "2026-12-24",
+ "rules": {
+  "quality": {
+   "rule": "A grade says how well that game was played. No verdict from rank separation, the winner, another program or another model: there is no standard rating to compare with",
+   "checked": "by reading the code and the tables"
+  },
+  "ranks-unread": {
+   "rule": "Declared ranks and results are never read in the training",
+   "checked": "by a test at every training"
+  },
+  "blind": {
+   "rule": "The result of the game is never read: whatever stands in its column, the grades stay",
+   "checked": "by a test at every training"
+  },
+  "names": {
+   "rule": "Server, players and file name never move a grade",
+   "checked": "by a test at every training"
+  },
+  "marks": {
+   "rule": "Every move is marked. Two best-move marks: blue (KataGo's first choice) and best (a move as good: at most 0.1 points lost). A move that is not best gets one of six sizes of points lost (0.5 / 1.5 / 3 / 6 / 12) and one of six sizes of win rate lost (1 / 3 / 6 / 12 / 24 %): Hawk Eye's sizes",
+   "checked": "by reading the code and the tables"
+  },
+  "together": {
+   "rule": "The numbers are fed together: the marks of every move and the totals of the group of moves (the shares of every mark, the losses, the largest losses, the mistake pairs, the hard and the obvious positions, the human profiles) enter one model at once. Nothing of MS4's steps is kept",
+   "checked": "by reading the code and the tables"
+  },
+  "self-learning": {
+   "rule": "The scale is learned from the play alone, by stretches: the place of one stretch of a side's moves has to tell the marks of that side's other moves in the same game. The stretch is drawn from all of the side's stretches, every start and every length, each as likely as another; five moves at least are left to tell",
+   "checked": "by reading the code and the tables"
+  },
+  "stretches": {
+   "rule": "Everything is graded by stretches of every length: every stretch of the moves is placed, from one move to all of them. For each length a move's value is the average place of the stretches of that length it lies in, the length's grade is the average over the moves (every move counts the same), and the grade is the average over the lengths. A phase is graded from its own moves; the overall is the phases by the curve. An endgame under 20 moves has no grade of its own; its moves are read with the middle game's and count in the overall",
+   "checked": "by reading the code and the tables"
+  },
+  "pairs": {
+   "rule": "A mistake is read by its points and its win rate together",
+   "checked": "by reading the code and the tables"
+  },
+  "fewer-mistakes": {
+   "rule": "Taking a mistake away never lowers a grade. Here it holds by the build of the model: a smaller loss can only raise a move's own grade and every total",
+   "checked": "by a test at every training"
+  },
+  "wr-cost": {
+   "rule": "With the win rate lost taken out of every move no grade goes down",
+   "checked": "by a test at every training"
+  },
+  "phases": {
+   "rule": "Opening 1-60, middle game 61-150, endgame 151 on; 20 of the player's moves to grade a phase; the overall needs the opening and the middle game",
+   "checked": "by a test at every training"
+  },
+  "curve": {
+   "rule": "The phases are weighted by the length of the game",
+   "numbers": "no endgame: 48/52 at 102 moves, 30/70 from 137. With one: 32/47/21 at 190, 28/42/30 at 215, 23/44/33 at 245, 18/55/27 from 295",
+   "checked": "by reading the code and the tables"
+  },
+  "every-move": {
+   "rule": "Every move counts: the repeated-mistake rule is not applied in this model",
+   "checked": "by reading the code and the tables"
+  },
+  "no-pros-below-pro": {
+   "rule": "No professional is in a rank below the professional level. A side labelled under the professional level is out when its game file is a professional file (fox_pro, fox_top, kd_) or its player is a known professional account (a list of known accounts, by the name in the game file; the list is not published). 955 sides were out by this rule, 952 of them labelled 9d",
+   "checked": "by reading the code and the tables"
+  },
+  "strict-top": {
+   "rule": "The AI, top professional and professional levels only: the lowest quarter of each level is out, by the play itself (the side's place in its level by first-choice rate and by points lost a move, averaged; no model's grade is read). The AI level is CGOS games only. No other level is cut",
+   "checked": "by reading the code and the tables"
+  },
+  "below-the-pros": {
+   "rule": "9d, 8d and 7d: a side above the average professional game is out: best move % and accuracy above, and points lost a move under, the average of the pool's whole professional level (64.4 %, 66.0, 0.70). 930 sides: 634 of 9d, 222 of 8d, 74 of 7d",
+   "checked": "by reading the code and the tables"
+  },
+  "four-signs": {
+   "rule": "Every level below the professional level: a side is out when its game shows all four signs of outside help: best move 70 % or more, accuracy 70 or more (Hawk Eye's, as in LizzieYzy), points lost a move at or under the top professional average (0.56), and a win-rate graph that ends at 90 % or more and never dips more than 10 points under its best so far. 164 sides showed them; 152 of those are 9d, 8d or 7d sides also out by the rule before",
+   "checked": "by reading the code and the tables"
+  },
+  "games": {
+   "rule": "Even games of 100 moves or more, each game once, no banned players",
+   "checked": "by a test at every training"
+  },
+  "steady": {
+   "rule": "Training the same model again gives nearly the same grades (a model against itself, never against another model)",
+   "checked": "by a test at every training"
+  }
+ }
+}

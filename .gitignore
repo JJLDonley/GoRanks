@@ -1,0 +1,18 @@
+# build output
+/bin/
+/build/
+*.o
+*.exe
+
+# KataGo's logs
+*.log
+analysis_logs/
+
+# never in the repository: analysed games (docs/TRAINING.md) and keys
+/data/
+*.grpk
+*.f32
+*.token
+*.key
+*.env
+/dist/
