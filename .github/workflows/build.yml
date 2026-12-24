@@ -21,7 +21,15 @@ jobs:
       - name: Build
         run: make -j4
       - name: Test
-        run: make test
+        run: |
+          set -o pipefail
+          make test 2>&1 | tee test.log
+      - name: What failed
+        if: failure()
+        run: |
+          # the end of the test's output as one annotation, readable from the run's summary page
+          [ -f test.log ] && echo "::error title=make test::$(tail -n 30 test.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          gcc --version | head -n 1
       - name: Package
         run: |
           sh package.sh dist/goranks-linux-x64
@@ -52,7 +60,15 @@ jobs:
       - name: Build
         run: make -j4
       - name: Test
-        run: make test
+        run: |
+          set -o pipefail
+          make test 2>&1 | tee test.log
+      - name: What failed
+        if: failure()
+        run: |
+          # the end of the test's output as one annotation, readable from the run's summary page
+          [ -f test.log ] && echo "::error title=make test::$(tail -n 30 test.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          gcc --version | head -n 1
       - name: Package
         run: |
           sh package.sh dist/goranks-windows-x64
