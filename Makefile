@@ -2,7 +2,7 @@
 #
 # Needs a C17 compiler (gcc or clang), make, zlib and liblzma with their static libraries.
 #   Linux:   apt install build-essential zlib1g-dev liblzma-dev
-#   Windows: an MSYS2 UCRT64 shell with mingw-w64-ucrt-x86_64-{gcc,zlib,xz,libiconv} and make
+#   Windows: an MSYS2 UCRT64 shell with mingw-w64-ucrt-x86_64-{gcc,zlib,xz,libiconv}, make, and diffutils for `make test`
 # yyjson (the JSON reader) is in third_party/. The programs are linked statically: a built bin/ runs on a machine
 # with nothing installed. bin/ and models/ must stay side by side: the programs find the models at ../models.
 #
