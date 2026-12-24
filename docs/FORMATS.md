@@ -23,7 +23,7 @@ Conventions for every table below:
 
 One JSON object per game, one game per line (`\n`), gzip-compressed (or plain: `rawin.h` reads both through zlib).
 Written by `analyse --raw RAW.jsonl[.gz]` (appended, flushed per game); read only through `src/rawin.h`
-(`ai_scores`, `engine_rank`, `volatility`, `rank_moves`, `rank_repeats`, `viewer_export`). NaN / Infinity may appear (written with
+(`ai_scores`, `engine_rank`, `volatility`, `rank_moves`, `rank_repeats`, `rank_repeats_zq`, `viewer_export`). NaN / Infinity may appear (written with
 yyjson's `ALLOW_INF_AND_NAN`; readers parse with the same flag).
 
 **File names:** `ai_scores`, `engine_rank` and `volatility` take an input argument as raw only when its name ends in
@@ -379,7 +379,8 @@ phase, in order of first appearance.
 ## Per-move dump (moves.f32)
 
 Writer: `rank_moves` with `RANK_MOVES_DUMP=FILE` (the graders also set `RANK_MOVES_DUMP_ONLY=1`: dump, then exit).
-Readers: every model program (`rank_curves`, `rank_stretch`, `rank_stretch_g`, `rank_mc2`, `rank_wr`, `rank_repeats`). This table is the models' whole view of a game. No header, no version field.
+Readers: every model program (`rank_curves`, `rank_stretch`, `rank_stretch_g`, `rank_mc2`, `rank_wr`) and the two
+rules that rewrite it (`rank_phases`, `rank_repeats_zq`; `rank_repeats` for CB1-J-000's endgame). This table is the models' whole view of a game. No header, no version field.
 
 **Layout:** rows of 45 IEEE-754 binary32 values in the writer's native byte order (`fwrite` of a `float[45]`; the
 tools run on x86-64, so **little-endian**). Row stride 180 bytes; file size = rows × 180. Rows are in game-reading order, **not grouped by player**; readers group them by
@@ -472,21 +473,23 @@ to 10..12, the words `pro`, `top pro`, `ai`. `ai_scores` reads any `Np`, `AI`, `
 the 9d human profile). A rank with `?` is unreadable. The declared ranks in a game record are read only to pick that
 profile and to file the game in `report.csv`; no model in this repository is given them when it grades.
 
-Phases by move number (1-based): **opening 1–60, middle 61–150, end 151+**; `overall` = the whole game. Minimum moves:
+Phases by move number (1-based): **opening 1–60, middle 61–150, end 151+**; `overall` = the whole game. The scored
+tables and `rank_moves` mark every game so. RC5-S-0QW then marks its table by the length of the game (`rank_phases`,
+[RULES.md](RULES.md): no endgame under 170 moves). Minimum moves:
 
 | table / model | rule |
 |---|---|
 | `scores.csv`, `moves.csv` | a side needs ≥ 10 counted moves (move 41+, position not decided) |
 | `volatility.csv` | ≥ 5 of the side's moves in the phase, ≥ 10 overall |
 | `quality_phases.csv` | phase rows need ≥ 5 informative moves |
-| every model's phase grade | ≥ 20 of the side's moves in the phase |
+| a model's phase grade | ≥ 20 of the side's moves in the phase; RC5-S-0QW: ≥ 10 in the endgame |
 
 ## Grader output
 
 One grader per model, the same call and the same columns:
 
 ```
-bin/rc4-s-0qw [--work DIR] RAW... > grades.csv
+bin/rc5-s-0qw [--work DIR] RAW... > grades.csv
 bin/ms7-s-0qp [--work DIR] RAW... > grades.csv
 bin/cb1-j-000 [--work DIR] RAW... > grades.csv
 ```
@@ -512,7 +515,7 @@ ext_KPMC2025_R6_Park-Yen.sgf,B,end,9.30,9d,0.56
 | `label` | text | the nearest level as a word (`5k`, `3d`; `pro`, `top pro`, `AI` from 9.5, 10.5, 11.5). Kept for older readers: show `rank` instead |
 | `pm` | float, 2 dp | the ± of the grade; how each model makes it is in its README. Empty when the model has none for that row |
 
-A phase needs ≥ 20 of the side's moves. A side with no grade has no row (see the report inclusion rules and the minimum
+A phase needs ≥ 20 of the side's moves (RC5-S-0QW: 10 in the endgame). A side with no grade has no row (see the report inclusion rules and the minimum
 moves above). Failure: `error: ...` on stderr, exit 1, no rows.
 
 MS7-S-0QP also grades a run of one player's moves (a highlight):

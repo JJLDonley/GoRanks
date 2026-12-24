@@ -1,8 +1,8 @@
 model,file,color,phase,rank,pm
-RC4-S-0QW,ext_KPMC2025_R6_Park-Yen.sgf,B,overall,7.91,
-RC4-S-0QW,ext_KPMC2025_R6_Park-Yen.sgf,B,opening,8.94,
-RC4-S-0QW,ext_KPMC2025_R6_Park-Yen.sgf,B,middle,6.56,
-RC4-S-0QW,ext_KPMC2025_R6_Park-Yen.sgf,B,end,9.24,
+RC5-S-0QW,ext_KPMC2025_R6_Park-Yen.sgf,B,overall,8.83,
+RC5-S-0QW,ext_KPMC2025_R6_Park-Yen.sgf,B,opening,9.10,
+RC5-S-0QW,ext_KPMC2025_R6_Park-Yen.sgf,B,middle,8.35,
+RC5-S-0QW,ext_KPMC2025_R6_Park-Yen.sgf,B,end,9.38,
 MS7-S-0QP,ext_KPMC2025_R6_Park-Yen.sgf,B,overall,9.63,0.45
 MS7-S-0QP,ext_KPMC2025_R6_Park-Yen.sgf,B,opening,9.05,0.91
 MS7-S-0QP,ext_KPMC2025_R6_Park-Yen.sgf,B,middle,10.18,0.39
@@ -11,10 +11,10 @@ CB1-J-000,ext_KPMC2025_R6_Park-Yen.sgf,B,overall,9.82,
 CB1-J-000,ext_KPMC2025_R6_Park-Yen.sgf,B,opening,10.26,1.10
 CB1-J-000,ext_KPMC2025_R6_Park-Yen.sgf,B,middle,9.84,0.98
 CB1-J-000,ext_KPMC2025_R6_Park-Yen.sgf,B,end,9.58,
-RC4-S-0QW,ext_KPMC2025_R6_Park-Yen.sgf,W,overall,10.01,
-RC4-S-0QW,ext_KPMC2025_R6_Park-Yen.sgf,W,opening,11.46,
-RC4-S-0QW,ext_KPMC2025_R6_Park-Yen.sgf,W,middle,9.02,
-RC4-S-0QW,ext_KPMC2025_R6_Park-Yen.sgf,W,end,11.07,
+RC5-S-0QW,ext_KPMC2025_R6_Park-Yen.sgf,W,overall,10.02,
+RC5-S-0QW,ext_KPMC2025_R6_Park-Yen.sgf,W,opening,11.44,
+RC5-S-0QW,ext_KPMC2025_R6_Park-Yen.sgf,W,middle,9.14,
+RC5-S-0QW,ext_KPMC2025_R6_Park-Yen.sgf,W,end,11.10,
 MS7-S-0QP,ext_KPMC2025_R6_Park-Yen.sgf,W,overall,10.05,0.28
 MS7-S-0QP,ext_KPMC2025_R6_Park-Yen.sgf,W,opening,10.14,0.15
 MS7-S-0QP,ext_KPMC2025_R6_Park-Yen.sgf,W,middle,9.86,0.17

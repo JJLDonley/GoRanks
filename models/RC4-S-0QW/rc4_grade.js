@@ -1,2 +1,0 @@
-// node rc4_grade.js RC4.JS MODEL.json MOVES.f32 STRIDE OUT.csv: grades a moves table with the rc4.js given, the one frozen with the model
-const fs=require('fs'),[,,js,model,moves,S,out]=process.argv,R=require(require('path').resolve(js)),M=JSON.parse(fs.readFileSync(model));let o='file,color,overall,opening,middle,end\n';for(const[k,g]of R.grade(M,R.averages(moves,+S,M.cells)))o+=k.slice(0,-1)+','+k.slice(-1)+','+g.map(v=>v===v?v.toFixed(4):'').join(',')+'\n';fs.writeFileSync(out,o);

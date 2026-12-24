@@ -24,7 +24,7 @@ is given. The rank still moves no grade; the game is not read at all.
 A model sees a game only as this table: one row a move, 45 numbers (docs/FORMATS.md, "Per-move dump"). Which model
 reads which number:
 
-| # | number | RC4-S-0QW | MS7-S-0QP | CB1 opening, middle (MC2-C-040) | CB1 endgame (MS4-M-0QW) |
+| # | number | RC5-S-0QW | MS7-S-0QP | CB1 opening, middle (MC2-C-040) | CB1 endgame (MS4-M-0QW) |
 |---|---|---|---|---|---|
 | | which side the move belongs to; the phase | yes | yes | yes | yes |
 | 0 | points lost | yes | yes | yes | yes |
@@ -46,15 +46,16 @@ reads which number:
 | 32 | a blown win (a flip after 90 %+) | | | yes | |
 | 33 | the result of the game for the mover | no | no | no: blanked before the network | no |
 | 34 | a repeated blunder | no | no | no | no |
-| 35–42 | eight move cells (older models' classes) | no | no | no | no |
+| | the last eight numbers of a row: move cells (older models' classes) | no | no | no | no |
 
 "Situation" means the number is used to say what kind of position the move was played in, not how good the move was.
 
-RC4-S-0QW and CB1's endgame read the table after the repeated-mistake rule (`src/rank_repeats.c`), which lowers or
-removes the losses of a mistake made again. The rule reads KataGo's search directly: the best point of each position
-and the candidates elsewhere on the board.
+RC5-S-0QW reads the table with the phases marked by the length of the game (`src/rank_phases.c`) and without the
+moves that repeat a blunder (`src/rank_repeats_zq.c`). CB1's endgame reads it after an earlier, wider same-mistake
+rule (`src/rank_repeats.c`), which lowers or removes the losses of a mistake made again. Both rules read KataGo's
+search directly: the best point of each position, and for the earlier rule the candidates elsewhere on the board.
 
-## RC4-S-0QW
+## RC5-S-0QW
 
 Nine numbers for each phase of a side, each the average over its moves of the move's value less the usual value in
 the move's situation (phase × the mover's win rate in 7 bands × how obvious in 4 bands × the gap in 3 bands):
@@ -121,7 +122,7 @@ the phase; and the 17 human profiles as one reading.
 
 | model | where a rank is used |
 |---|---|
-| RC4-S-0QW | only in `levels.csv`: the average game of each level, to read a place as a grade |
+| RC5-S-0QW | only in `levels.csv`: the average game of each level, to read a place as a grade |
 | MS7-S-0QP | only in `bars.csv` and `stretch_bars.csv`: the median game, and the median run, of each level |
 | CB1 opening, middle | in the training: which of two games has the higher declared rank. Not as an input |
 | CB1 endgame | only in `end.json`: the average endgame of each level |

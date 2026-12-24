@@ -12,7 +12,7 @@ scored tables            one row a move and one row a side: points lost, win rat
    ▼
 moves.f32                the per-move table: 45 numbers a move. This is all a model sees of a game
    │
-   ├─ rank_curves (RC4-S)    nine averages a phase  → the place on nine curves
+   ├─ rank_curves (RC5-S)    nine averages a phase  → the place on nine curves
    ├─ rank_stretch (MS7)     marks of every move    → the place of every stretch
    └─ rank_mc2 + rank_wr (CB1)  a network for opening and middle, a quality model for the endgame
    ▼
@@ -23,7 +23,7 @@ grade: overall, opening, middle, end   (−14 … 12, docs/FORMATS.md "Rank scal
 ```
 
 `goranks` runs the whole chain for one game and prints every model's grades. Underneath, `game_review` makes the
-analysis and the game page's data, and each grader (`rc4-s-0qw`, `ms7-s-0qp`, `cb1-j-000`) runs the chain from
+analysis and the game page's data, and each grader (`rc5-s-0qw`, `ms7-s-0qp`, `cb1-j-000`) runs the chain from
 `raw.jsonl.gz` on, so a game is analysed once and can be graded by every model.
 
 ## 1. The analysis
@@ -60,15 +60,15 @@ lost, the win rate lost, whether the move is KataGo's first choice, its share of
 choice, the lead and win rate of the mover, the move number, the 17 human profiles' view of the move, and a few marks
 of the game's course. The full list is in docs/FORMATS.md, "Per-move dump".
 
-No signal holds a rank, a name or a server. One holds the result of the game; RC4-S-0QW and MS7-S-0QP do not read it
+No signal holds a rank, a name or a server. One holds the result of the game; RC5-S-0QW and MS7-S-0QP do not read it
 (their contracts test this: with the result column changed, every grade stays).
 
 ## 4. The models
 
 Each model places a group of moves (a phase, a game, a stretch) on its own scale. How:
 
-- **RC4-S-0QW** averages nine measures over the group, each move compared with what is usual in its situation, and
-  finds the point on nine rising curves that fits them best. [models/RC4-S-0QW](../models/RC4-S-0QW/README.md)
+- **RC5-S-0QW** averages nine measures over the group, each move compared with what is usual in its situation, and
+  finds the point on nine rising curves that fits them best. [models/RC5-S-0QW](../models/RC5-S-0QW/README.md)
 - **MS7-S-0QP** marks every move, and places every run of the player's moves in a row, from one move to all of them.
   The grade is the average over all those stretches. [models/MS7-S-0QP](../models/MS7-S-0QP/README.md)
 - **CB1-J-000** runs two models: a network with attention over the moves for the opening and the middle game, and a
@@ -76,13 +76,13 @@ Each model places a group of moves (a phase, a game, a stretch) on its own scale
 
 ## 5. From the scale to a grade
 
-RC4-S-0QW and MS7-S-0QP know nothing of ranks: their scales are learned from the play alone. To read a place as a
+RC5-S-0QW and MS7-S-0QP know nothing of ranks: their scales are learned from the play alone. To read a place as a
 grade, each model folder holds a small table of where the games of each level stand on the
 scale, per phase, made to rise with the level:
 
 | model | file | a level's bar |
 |---|---|---|
-| RC4-S-0QW | `levels.csv` | the average game of the level |
+| RC5-S-0QW | `levels.csv` | the average game of the level |
 | MS7-S-0QP | `bars.csv`, `stretch_bars.csv` | the median game of the level; for a stretch, the median run of that length |
 | CB1-J-000 (endgame) | `end.json` | the average endgame of the level |
 

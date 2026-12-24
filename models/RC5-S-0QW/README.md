@@ -1,4 +1,4 @@
-# RC4-S-0QW: the base scale
+# RC5-S-0QW: the base scale
 
 Quality curves: nine measures of a game, one curve per measure along a single quality scale. No network, and no rank
 or result anywhere in the build. It is pure statistics of where every measure of a game lands, which makes it the
@@ -6,10 +6,20 @@ scale to check the other models against and the plainest picture of the data.
 
 Trained on games analysed by KataGo's B18 network at 1,000 visits a move.
 
-Name: quality curves (RC), version 4, training set S, nothing removed (0), the quality-of-play rules with the win
+Name: quality curves (RC), version 5, training set S, nothing removed (0), the quality-of-play rules with the win
 rate first (QW).
 
 ## How it works
+
+**0. The moves that count.** The same mistake made again counts once, as Zhangqi counts it: when a player blunders (a
+move that is not KataGo's best and loses over 10 points or over 30 % win rate) and on their very next move blunders
+again with KataGo's best point still exactly the same point, the second move is left out. A run of them is one
+mistake. Nothing else is left out (`src/rank_repeats_zq.c`).
+
+The phases are marked by the length of the game (`src/phases.h`): opening 1–60, middle game 61–150, endgame from 151
+when the game has 170 moves or more. A game that ends before move 170 has no endgame: its moves past 150 are middle
+game and its opening is longer by half their number (164 moves: opening 1–67, middle game 68–164). A phase is graded
+from 20 of the player's moves, the endgame from 10.
 
 **1. Every move against what is usual in its situation.** A move's numbers mean little alone: losing a point in a
 won game is not losing a point in a close one. So each move is compared with the average move of the training games in the same
@@ -42,24 +52,25 @@ How much of each phase's scale each measure carries in the finished model:
 
 | phase | points | win rate | 1 %+ | 3 %+ | 6 %+ | 12 %+ | 24 %+ | first choice | profiles |
 |---|---|---|---|---|---|---|---|---|---|
-| opening | 5.7 % | 11.4 % | 10.1 % | 10.2 % | 10.1 % | 9.7 % | 8.1 % | 13.9 % | 20.8 % |
-| middle | 6.8 % | 13.6 % | 12.3 % | 12.1 % | 12.2 % | 12.1 % | 10.7 % | 9.2 % | 11.0 % |
-| endgame | 7.1 % | 14.1 % | 14.9 % | 13.5 % | 12.8 % | 12.5 % | 11.7 % | 7.4 % | 6.0 % |
+| opening | 5.9 % | 11.7 % | 11.6 % | 11.7 % | 11.8 % | 11.8 % | 8.0 % | 12.7 % | 14.8 % |
+| middle | 6.5 % | 13.1 % | 13.9 % | 13.8 % | 14.1 % | 13.8 % | 10.5 % | 7.8 % | 6.5 % |
+| endgame | 6.1 % | 12.4 % | 16.9 % | 15.2 % | 14.1 % | 13.4 % | 11.6 % | 6.3 % | 4.0 % |
 
-In the opening, playing what strong players play carries the most; by the endgame the mistakes do.
+Playing what strong players play (first choice, profiles) carries over a quarter of the opening's scale and a tenth of
+the endgame's; there the mistakes carry it.
 
 ## Use
 
 ```
-bin/rc4-s-0qw [--work DIR] RAW.jsonl.gz... > grades.csv
+bin/rc5-s-0qw [--work DIR] RAW.jsonl.gz... > grades.csv
 ```
 
 ```
 file,color,phase,rank,label,pm
-ext_KPMC2025_R6_Park-Yen.sgf,B,overall,7.91,8d,
-ext_KPMC2025_R6_Park-Yen.sgf,B,opening,8.94,9d,
-ext_KPMC2025_R6_Park-Yen.sgf,B,middle,6.56,7d,
-ext_KPMC2025_R6_Park-Yen.sgf,B,end,9.24,9d,
+ext_KPMC2025_R6_Park-Yen.sgf,B,overall,8.83,9d,
+ext_KPMC2025_R6_Park-Yen.sgf,B,opening,9.10,9d,
+ext_KPMC2025_R6_Park-Yen.sgf,B,middle,8.35,8d,
+ext_KPMC2025_R6_Park-Yen.sgf,B,end,9.38,9d,
 ```
 
 `rank` is the grade (docs/FORMATS.md, "Rank scale"). This model has no ±. `label` is an older column; show `rank`.
@@ -68,31 +79,42 @@ With `--work DIR`, `DIR/places.csv` keeps the places on the model's own scale, b
 
 ```
 file,color,overall,opening,middle,end
-ext_KPMC2025_R6_Park-Yen.sgf,B,0.7034,1.0276,0.4950,0.7959
-ext_KPMC2025_R6_Park-Yen.sgf,W,1.1162,1.6556,0.7712,1.2675
+ext_KPMC2025_R6_Park-Yen.sgf,B,0.7963,1.0692,0.6692,0.8009
+ext_KPMC2025_R6_Park-Yen.sgf,W,1.1415,1.6642,0.8058,1.2903
 ```
 
 `levels.csv` reads a place as a grade: for each phase, where the average game of each level stands
 (`phase,level,place`), made to rise; a place between two levels is read on the straight line between them.
-Black's overall of 0.7034 lies between the average 7d game (0.551) and the average 8d game (0.719): a grade of 7.9.
-White's 1.1162 is at the average professional game (1.115): 10.0.
+Black's overall of 0.7963 lies between the average 8d game (0.673) and the average 9d game (0.822): a grade of 8.8.
+White's 1.1415 is just past the average professional game (1.138): 10.0.
 
 ## What one command runs
 
 1. the scored tables and the per-move table (`ai_scores`, `engine_rank`, `volatility`, `report`, `rank_moves`);
-2. the repeated-mistake rule (`rank_repeats`): the table the model was built on;
-3. `rank_curves grade model.json`: the places on the curves;
-4. the places read as grades by `levels.csv`.
+2. `rank_phases`: the phases by the length of the game;
+3. `rank_repeats_zq --keep 20,20,10`: the same mistake made again counts once;
+4. `rank_curves grade model.json`: the places on the curves;
+5. the places read as grades by `levels.csv`.
+
+## Build it again
+
+```
+bin/rank_curves build NAME MOVES.f32 45 GAMES.csv OUT_DIR
+```
+
+`MOVES.f32` is the per-move table of your analysed games after steps 1 to 3 above; `GAMES.csv` names the sides to
+build from (`file,color`). It writes `OUT_DIR/model.json` and `OUT_DIR/grades.csv` (every side's place). There is no
+chance in the build: the same games give the same model. On 46,369 sides it runs in a few seconds.
 
 ## Files
 
 | file | what |
 |---|---|
-| `model.json` | the model: `cells` (the usual move in each situation), and per phase the weights `w` and the curves `C` (`f`: the 50 points, `t`: their places). `curves` holds the same curves in plain units, for charts |
+| `model.json` | the model: `cells` (the usual move in each situation), per phase the weights `w` and the curve `C` (`f`: the 50 points, `t`: their places), and its phase rules: `min_moves` (20, 20, 10) and `length_curve` (the phases' weights by the length of the game). `curves` holds the same curves in plain units, for charts |
 | `levels.csv` | the reading of the scale as grades |
-| `grade.c` | the grader `rc4-s-0qw` |
-| `../../src/rank_curves.c` | the grading: the measures, the situations, the place on the curves. The same numbers, digit for digit, as the program below: checked on the whole training table |
-| `rc4_winrate_first.js`, `rc4_grade.js` | the program the model was built with (Node.js), kept unchanged as the record of the build. Not needed to grade |
+| `grade.c` | the grader `rc5-s-0qw` |
+| `../../src/rank_curves.c` | the model's program: the build and the grading |
+| `../../src/phases.h`, `rank_phases.c`, `rank_repeats_zq.c` | the phase rule and the same-mistake rule |
 | `contract.json` | how the model was built and the rules it keeps |
 
 ## Limits

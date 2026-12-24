@@ -1,13 +1,13 @@
 # How the models were trained
 
-Trained on games analysed by KataGo's B18 network
-(`kata1-b18c384nbt-s9996604416-d4316597426`) at 1,000 visits a move. Each search kept the ownership of every point, and the 17 human
-profiles of `b18c384nbt-humanv0` were asked about every position.
+Trained on games analysed by KataGo's B18 network (`kata1-b18c384nbt-s9996604416-d4316597426`) at 1,000 visits a
+move. Each search kept the ownership of every point, and the 17 human profiles of `b18c384nbt-humanv0` were asked
+about every position.
 
 The analysed games are not in this repository: a full search of every move of that many games is far too large. This
 page says how each model is rebuilt from analysed games of your own.
 
-RC4-S-0QW and MS7-S-0QP never read a rank. The levels of the games are used afterwards, to read the finished scale as
+RC5-S-0QW and MS7-S-0QP never read a rank. The levels of the games are used afterwards, to read the finished scale as
 grades.
 
 ## From your own games
@@ -24,15 +24,18 @@ grades.
 5. **Read the scale**: place your games with the finished model and write the level table (`levels.csv`,
    `bars.csv`): for each phase and level, the average or median place of that level's games, made to rise.
 
-## RC4-S-0QW
+## RC5-S-0QW
 
 ```
-node models/RC4-S-0QW/rc4_winrate_first.js M RC4-S-0QW MOVES.f32 45 SIDES.csv OUT/
+bin/rank_phases     moves_ph.f32    moves.f32    45
+bin/rank_repeats_zq moves_ph_rz.f32 moves_ph.f32 45 RAW... --keep 20,20,10
+bin/rank_curves build RC5-S-0QW moves_ph_rz.f32 45 SIDES.csv OUT/
 ```
 
-`MOVES.f32` is the per-move table after the repeated-mistake rule (`bin/rank_repeats`); `SIDES.csv` lists the sides
-to build on (`file,color`; nothing else is read). There is no chance in this training: the same table gives the same
-`model.json`. The build program is the one part of this repository that needs Node.js; grading does not.
+The first two lines mark the phases by the length of the game and count the same mistake made again once
+([RULES.md](RULES.md)); `RAW...` are the analysis files (or `@LIST`, a text file of them). `SIDES.csv` lists the
+sides to build from (`file,color`; nothing else is read). There is no chance in this build: the same table gives
+the same `model.json`, in a few seconds.
 
 ## MS7-S-0QP
 

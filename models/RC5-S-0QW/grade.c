@@ -1,13 +1,12 @@
-/* RC4-S-0QW: the base scale, quality curves without a network and without ranks (README.md). The whole game and each
- * phase, placed on the model's curves (src/rank_curves.c) and read as a grade between the levels of the training pool
- * (levels.csv).
- *   rc4-s-0qw [--work DIR] RAW... > grades.csv
- * Output: file,color,phase,rank,label,pm. A phase needs 20+ of the side's moves in it. This model has no ± (an empty
- * pm). With --work, DIR/places.csv keeps the places on the model's own scale. */
-#define MODEL "RC4-S-0QW"
+/* RC5-S-0QW: the base scale, quality curves without a network and without ranks (README.md). The whole game and each
+ * phase, placed on the model's curves (src/rank_curves.c) and read as a grade between the levels (levels.csv).
+ *   rc5-s-0qw [--work DIR] RAW... > grades.csv
+ * Output: file,color,phase,rank,label,pm. A phase needs 20 of the side's moves in it, the endgame 10 (src/phases.h).
+ * This model has no ± (an empty pm). With --work, DIR/places.csv keeps the places on the model's own scale. */
+#define MODEL "RC5-S-0QW"
 #include "../../src/common.h"
 
-static const char USAGE[] = "usage: rc4-s-0qw [--work DIR] RAW... > grades.csv\n";
+static const char USAGE[] = "usage: rc5-s-0qw [--work DIR] RAW... > grades.csv\n";
 #define STRIDE "45"   /* the per-move table: index, phase, 35 signals, 8 cells a row */
 
 /* every side in the scored games: file,color (from ai_scores' table) */
@@ -37,8 +36,8 @@ static void read_moves(const char *dump, int n_raw, char **raws) {
     run(&a, work("rm.log"));
 }
 
-/* levels.csv: phase,level,place,sides: where the average game of each level of the pool stands on the model's scale,
-   rising with the level */
+/* levels.csv: phase,level,place: where the average game of each level stands on the model's scale, rising with the
+   level */
 #define MAXL 40
 static double LEVEL[4][MAXL][2];
 static int NL[4];
@@ -74,12 +73,15 @@ int main(int argc, char **argv) {
     score(SCORE_ALL, argc - 1, argv + 1);
     read_moves(work("moves.f32"), argc - 1, argv + 1);
 
-    /* the table under the repeated-mistake rule, which the model was built on; then the places on its curves */
+    /* the table the model was built on: the phases by the length of the game, then the same mistake made again
+       counted once; then the places on its curves */
     Args a = {0};
-    args_addl(&a, tool("rank_repeats"), work("moves_r2.f32"), work("moves.f32"), STRIDE, NULL);
+    args_addl(&a, tool("rank_phases"), work("moves_ph.f32"), work("moves.f32"), STRIDE, NULL);
+    run(&a, work("phases.log"));
+    args_addl(&a, tool("rank_repeats_zq"), work("moves_ph_rz.f32"), work("moves_ph.f32"), STRIDE, "--keep", "20,20,10", NULL);
     for (int i = 1; i < argc; i++) args_add(&a, argv[i]);
     run(&a, work("repeats.log"));
-    args_addl(&a, tool("rank_curves"), "grade", model_file(MODEL, "model.json"), work("moves_r2.f32"), STRIDE, work("places.csv"), NULL);
+    args_addl(&a, tool("rank_curves"), "grade", model_file(MODEL, "model.json"), work("moves_ph_rz.f32"), STRIDE, work("places.csv"), NULL);
     run(&a, work("grade.log"));
 
     puts("file,color,phase,rank,label,pm");

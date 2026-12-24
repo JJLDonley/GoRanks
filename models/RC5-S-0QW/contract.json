@@ -1,0 +1,116 @@
+{
+ "name": "RC5-S-0QW",
+ "purpose": "The base scale: quality curves with the win rate first. No network, and no rank or result is read",
+ "games": "games analysed by KataGo's B18 network at 1,000 visits a move. Not published",
+ "per_move_table": {
+  "values_a_move": 45,
+  "format": "docs/FORMATS.md, \"Per-move dump\"",
+  "made_by": "rank_moves, then rank_phases, then rank_repeats_zq --keep 20,20,10"
+ },
+ "code": [
+  "src/rank_curves.c",
+  "src/phases.h"
+ ],
+ "settings": {
+  "passes": "until nothing moves (at most 300 rounds), redrawn until the share of the points is right within 2 % (at most 60 turns)",
+  "starts": "one: there is no chance in this training",
+  "built": "gcc -O2 -ffp-contract=off -std=gnu17 -static (the Makefile of GoRanks: the same numbers on every machine)"
+ },
+ "train": [
+  [
+   "bin/rank_curves",
+   "build",
+   "RC5-S-0QW",
+   "{MOVES}",
+   "{STRIDE}",
+   "{GAMES}",
+   "{OUT}"
+  ]
+ ],
+ "grade": [
+  "bin/rank_curves",
+  "grade",
+  "{MODEL}",
+  "{MOVES}",
+  "{STRIDE}",
+  "{CSV}"
+ ],
+ "outputs": {
+  "model": "model.json",
+  "grades": "grades.csv",
+  "second": "same every time"
+ },
+ "rules": {
+  "quality": {
+   "rule": "A grade says how well that game was played. No verdict from rank separation, the winner, Zhangqi or another model: there is no standard rating to compare with",
+   "check": "by hand",
+   "by_hand": "no rank, winner, server, Zhangqi grade or other model is read"
+  },
+  "ranks-unread": {
+   "rule": "Declared ranks and results are never read in the training (0QP models)",
+   "check": "ranks-unread"
+  },
+  "names": {
+   "rule": "Server, players and file name never move a grade",
+   "check": "names"
+  },
+  "pair-points": {
+   "rule": "A mistake needs both: points lost and win rate lost. Points lost alone are no mistake; they count lightly, in the average points lost",
+   "check": "pair-points",
+   "numbers": "a mistake: 0.5 points and 1 % win rate"
+  },
+  "pair-winrate": {
+   "rule": "Win rate lost alone is no mistake; it counts lightly, in the average win rate lost (models before 2026-12-18; later ones: wr-cost)",
+   "check": "pair-winrate",
+   "numbers": "as above"
+  },
+  "winrate-first": {
+   "rule": "Win rate outweighs points. The size of a mistake is the win rate lost; the average points lost have half the share of the average win rate lost",
+   "check": "winrate-first",
+   "numbers": "sizes 1 / 3 / 6 / 12 / 24 %; points : win rate = 0.5 : 1. In decided games lost points still count lightly, against what is usual in that situation"
+  },
+  "fewer-mistakes": {
+   "rule": "Taking a mistake away never lowers a grade",
+   "check": "fewer-mistakes"
+  },
+  "repeats": {
+   "rule": "The same mistake made again counts once, as Zhangqi counts it: a blunder (a move that is not KataGo's best and loses over 10 points or over 30 % win rate) made again on the player's very next move, with exactly the same best point, is not counted; a run of them is one mistake",
+   "check": "by hand",
+   "numbers": "src/rank_repeats_zq.c",
+   "by_hand": "in the moves table the model is built from and grades from"
+  },
+  "profiles-one": {
+   "rule": "The 17 human profiles count as one parameter",
+   "check": "by hand",
+   "numbers": "one reading at its own learned weight, no cap (decided 2026-12-19 under the user's standing yes; the cap of a third made MS4 unsteady)",
+   "by_hand": "one measure of nine, weighted by how little it wobbles"
+  },
+  "base-scale": {
+   "rule": "The RC curves are the base scale: pure statistics of where every measure of a game lands",
+   "check": "by hand",
+   "by_hand": "the curves are averages of the games themselves"
+  },
+  "phases": {
+   "rule": "Opening 1-60, middle game 61-150, endgame 151 on when the game has 170 moves or more (20 endgame moves, 10 a player). A game that ends before move 170 has no endgame: its moves past 150 are middle game, and the opening is longer by half their number. A phase is graded from 20 of the player's moves, the endgame from 10; the overall needs the opening and the middle game",
+   "check": "by hand",
+   "numbers": "src/phases.h; the table is marked by src/rank_phases.c; min_moves 20, 20, 10 in model.json",
+   "by_hand": "every move of the table is in the phase the rule gives for its game's length: counted by a second program (5,533,277 moves, 0 in another phase)"
+  },
+  "curve": {
+   "rule": "The phases are weighted by the length of the game",
+   "check": "by hand",
+   "numbers": "no endgame (a game under 170 moves): 48/52 at 102 moves, 30/70 from 137. With one: 35/53/12 at 170, 32/47/21 at 190, 28/42/30 at 215, 23/44/33 at 245, 18/55/27 from 295 (length_curve in model.json)",
+   "by_hand": "weights() in the code"
+  },
+  "games": {
+   "rule": "Even games of 100 moves or more, each game once",
+   "check": "games"
+  },
+  "steady": {
+   "rule": "Training the same model again gives nearly the same grades (a model against itself, never against another model)",
+   "check": "steady",
+   "numbers": "average difference between two starts over the training games, read in ranks afterwards: at most 0.5 in every phase and overall (kept as measured since 2026-12-17; decided 2026-12-19 under the user's standing yes)"
+  }
+ },
+ "frozen": "2026-12-24"
+}

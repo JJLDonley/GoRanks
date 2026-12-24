@@ -32,11 +32,11 @@ can be read three ways.
 
 | model | what it is | learns from | trained on |
 |---|---|---|---|
-| [RC4-S-0QW](models/RC4-S-0QW) | **The base scale.** Statistics only, no network: nine measures of a game, one curve per measure along a single quality scale; a game is placed where it fits all nine curves best | the play alone: no rank, no result | KataGo B18, 1,000 visits a move |
+| [RC5-S-0QW](models/RC5-S-0QW) | **The base scale.** Statistics only, no network: nine measures of a game, one curve per measure along a single quality scale; a game is placed where it fits all nine curves best | the play alone: no rank, no result | KataGo B18, 1,000 visits a move |
 | [MS7-S-0QP](models/MS7-S-0QP) | **A self-learning scale graded by stretches.** Every move is marked; every run of a player's moves, of every length, is placed on the scale, and the grade is made from all of them. It can also grade any single run of moves (a highlight) | the play alone: no rank, no result | KataGo B18, 1,000 visits a move |
 | [CB1-J-000](models/CB1-J-000) | **Two models joined by phase.** A network trained on pairs of games grades the opening and the middle game; a win-rate-first quality model grades the endgame | opening and middle: which of two games has the higher declared rank. Endgame: the play alone | KataGo B18, 1,000 visits a move |
 
-RC4-S-0QW and MS7-S-0QP build their scale without ever reading a rank. The levels of the training games are used once,
+RC5-S-0QW and MS7-S-0QP build their scale without ever reading a rank. The levels of the training games are used once,
 afterwards, to read a place on the scale as a grade: `levels.csv` and `bars.csv` in the model folders are those
 readings, and they can be replaced without touching the model.
 
@@ -64,13 +64,13 @@ bin/goranks GAME.sgf --katago /path/to/katago \
 ```
 ext_KPMC2025_R6_Park-Yen.sgf, Black
                   overall      opening       middle      endgame
-  RC4-S-0QW     7.9          8.9          6.6          9.2
+  RC5-S-0QW     8.8          9.1          8.3          9.4
   MS7-S-0QP     9.6 ±0.5     9.1 ±0.9    10.2 ±0.4     9.3 ±0.6
   CB1-J-000     9.8         10.3 ±1.1     9.8 ±1.0     9.6
 
 ext_KPMC2025_R6_Park-Yen.sgf, White
                   overall      opening       middle      endgame
-  RC4-S-0QW    10.0         11.5          9.0         11.1
+  RC5-S-0QW    10.0         11.4          9.1         11.1
   MS7-S-0QP    10.1 ±0.3    10.1 ±0.1     9.9 ±0.2    11.0 ±0.6
   CB1-J-000     9.6         10.4 ±1.1     8.9 ±1.4     9.7
 ```
@@ -93,7 +93,7 @@ all, copy `tests/sample/raw.jsonl.gz` somewhere and run that command on the copy
 `file,color,phase,rank,label,pm`:
 
 ```
-bin/rc4-s-0qw GAME.goranks/raw.jsonl.gz
+bin/rc5-s-0qw GAME.goranks/raw.jsonl.gz
 bin/ms7-s-0qp GAME.goranks/raw.jsonl.gz
 bin/cb1-j-000 GAME.goranks/raw.jsonl.gz
 ```

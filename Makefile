@@ -34,14 +34,14 @@ endif
 SAME    := -O2 -ffp-contract=off
 
 # the steps of a game's analysis (docs/HOW_IT_WORKS.md): programs that read KataGo's answers ...
-JSON    := game_review analyse ai_scores engine_rank volatility viewer_export rank_moves rank_repeats
+JSON    := game_review analyse ai_scores engine_rank volatility viewer_export rank_moves rank_repeats rank_repeats_zq
 # ... and programs that read only tables
-PLAIN   := report phase_quality
-# the models' own programs: RC4-S-0QW (rank_curves), MS7-S-0QP (rank_stretch, rank_stretch_g), CB1-J-000's two parts
+PLAIN   := report phase_quality rank_phases
+# the models' own programs: RC5-S-0QW (rank_curves), MS7-S-0QP (rank_stretch, rank_stretch_g), CB1-J-000's two parts
 # (rank_mc2, rank_wr)
 MODEL   := rank_curves rank_stretch rank_stretch_g rank_mc2 rank_wr
 # one grader per model (models/<NAME>/grade.c)
-GRADERS := rc4-s-0qw ms7-s-0qp cb1-j-000
+GRADERS := rc5-s-0qw ms7-s-0qp cb1-j-000
 # the one command for a game: analysis, every model's grades, a table
 FRONT   := goranks
 ALL     := $(FRONT) $(JSON) $(PLAIN) $(MODEL) $(GRADERS)
@@ -58,11 +58,11 @@ $(BIN)/yyjson.o: $(YYJSON)/yyjson.c | $(BIN)
 $(call X,$(JSON)): $(BIN)/%$(EXE): src/%.c src/common.h src/platform.h src/rawin.h $(BIN)/yyjson.o | $(BIN)
 	$(CC) $(CFLAGS) -I$(YYJSON) $(LZMA_CFLAGS) -o $@ $< $(BIN)/yyjson.o $(LZMA_LIBS) $(ICONV) -lz -lm -lpthread $(LDFLAGS)
 
-$(call X,$(PLAIN)): $(BIN)/%$(EXE): src/%.c src/platform.h | $(BIN)
+$(call X,$(PLAIN)): $(BIN)/%$(EXE): src/%.c src/platform.h src/phases.h | $(BIN)
 	$(CC) $(CFLAGS) -o $@ $< $(LDFLAGS) -lm
 
-# RC4-S-0QW: the grading half of the program the model was built with, the same numbers digit for digit
-$(call X,rank_curves): src/rank_curves.c $(BIN)/yyjson.o | $(BIN)
+# RC5-S-0QW: the build of the model and its grading
+$(call X,rank_curves): src/rank_curves.c src/phases.h $(BIN)/yyjson.o | $(BIN)
 	$(CC) $(CFLAGS) $(SAME) -I$(YYJSON) -o $@ $< $(BIN)/yyjson.o $(LDFLAGS) -lm
 
 # MS7-S-0QP: built exactly as the model was trained and frozen
@@ -77,7 +77,7 @@ $(call X,rank_mc2): src/rank_mc2.c src/rank_mm.c src/rank_nn.c src/rank_train.c 
 $(call X,rank_wr): src/rank_wr.c | $(BIN)
 	$(CC) $(SAME) -std=gnu17 -o $@ $< $(LDFLAGS) -lm -lpthread
 
-$(call X,rc4-s-0qw): models/RC4-S-0QW/grade.c src/common.h src/platform.h | $(BIN)
+$(call X,rc5-s-0qw): models/RC5-S-0QW/grade.c src/common.h src/platform.h | $(BIN)
 $(call X,ms7-s-0qp): models/MS7-S-0QP/grade.c src/common.h src/platform.h | $(BIN)
 $(call X,cb1-j-000): models/CB1-J-000/grade.c src/common.h src/platform.h | $(BIN)
 $(call X,goranks): src/goranks.c src/common.h src/platform.h | $(BIN)
