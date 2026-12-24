@@ -37,11 +37,14 @@ SAME    := -O2 -ffp-contract=off
 JSON    := game_review analyse ai_scores engine_rank volatility viewer_export rank_moves rank_repeats
 # ... and programs that read only tables
 PLAIN   := report phase_quality
-# the models' own programs: MS7-S-0QP (rank_stretch, rank_stretch_g), CB1-J-000's two parts (rank_mc2, rank_wr)
-MODEL   := rank_stretch rank_stretch_g rank_mc2 rank_wr
+# the models' own programs: RC4-S-0QW (rank_curves), MS7-S-0QP (rank_stretch, rank_stretch_g), CB1-J-000's two parts
+# (rank_mc2, rank_wr)
+MODEL   := rank_curves rank_stretch rank_stretch_g rank_mc2 rank_wr
 # one grader per model (models/<NAME>/grade.c)
-GRADERS := ms7-s-0qp cb1-j-000
-ALL     := $(JSON) $(PLAIN) $(MODEL) $(GRADERS)
+GRADERS := rc4-s-0qw ms7-s-0qp cb1-j-000
+# the one command for a game: analysis, every model's grades, a table
+FRONT   := goranks
+ALL     := $(FRONT) $(JSON) $(PLAIN) $(MODEL) $(GRADERS)
 X        = $(addprefix $(BIN)/,$(addsuffix $(EXE),$(1)))
 
 all: $(call X,$(ALL))
@@ -58,6 +61,10 @@ $(call X,$(JSON)): $(BIN)/%$(EXE): src/%.c src/common.h src/platform.h src/rawin
 $(call X,$(PLAIN)): $(BIN)/%$(EXE): src/%.c src/platform.h | $(BIN)
 	$(CC) $(CFLAGS) -o $@ $< $(LDFLAGS) -lm
 
+# RC4-S-0QW: the grading half of the program the model was built with, the same numbers digit for digit
+$(call X,rank_curves): src/rank_curves.c $(BIN)/yyjson.o | $(BIN)
+	$(CC) $(CFLAGS) $(SAME) -I$(YYJSON) -o $@ $< $(BIN)/yyjson.o $(LDFLAGS) -lm
+
 # MS7-S-0QP: built exactly as the model was trained and frozen
 $(call X,rank_stretch rank_stretch_g): $(BIN)/%$(EXE): src/%.c | $(BIN)
 	$(CC) $(SAME) -std=gnu17 -static -o $@ $< -lm -lpthread
@@ -70,9 +77,11 @@ $(call X,rank_mc2): src/rank_mc2.c src/rank_mm.c src/rank_nn.c src/rank_train.c 
 $(call X,rank_wr): src/rank_wr.c | $(BIN)
 	$(CC) $(SAME) -std=gnu17 -o $@ $< $(LDFLAGS) -lm -lpthread
 
+$(call X,rc4-s-0qw): models/RC4-S-0QW/grade.c src/common.h src/platform.h | $(BIN)
 $(call X,ms7-s-0qp): models/MS7-S-0QP/grade.c src/common.h src/platform.h | $(BIN)
 $(call X,cb1-j-000): models/CB1-J-000/grade.c src/common.h src/platform.h | $(BIN)
-$(call X,$(GRADERS)):
+$(call X,goranks): src/goranks.c src/common.h src/platform.h | $(BIN)
+$(call X,$(GRADERS) $(FRONT)):
 	$(CC) $(CFLAGS) -o $@ $< $(LDFLAGS) -lm
 
 test: all

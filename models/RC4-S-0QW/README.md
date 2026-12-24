@@ -48,14 +48,21 @@ In the opening, playing what strong players play carries the most; by the endgam
 
 ## Use
 
-RC4-S-0QW grades the per-move table after the repeated-mistake rule. `cb1-j-000 --work DIR` leaves that table in
-`DIR/moves_r2.f32`:
+```
+bin/rc4-s-0qw [--work DIR] RAW.jsonl.gz... > grades.csv
+```
 
 ```
-bin/cb1-j-000 --work DIR RAW.jsonl.gz > /dev/null
-node models/RC4-S-0QW/rc4_grade.js models/RC4-S-0QW/rc4_winrate_first.js models/RC4-S-0QW/model.json \
-     DIR/moves_r2.f32 45 rc4.csv
+file,color,phase,rank,label,pm
+ext_KPMC2025_R6_Park-Yen.sgf,B,overall,7.91,8d,
+ext_KPMC2025_R6_Park-Yen.sgf,B,opening,8.94,9d,
+ext_KPMC2025_R6_Park-Yen.sgf,B,middle,6.56,7d,
+ext_KPMC2025_R6_Park-Yen.sgf,B,end,9.24,9d,
 ```
+
+`rank` is the grade (docs/FORMATS.md, "Rank scale"). This model has no ±. `label` is an older column; show `rank`.
+
+With `--work DIR`, `DIR/places.csv` keeps the places on the model's own scale, before any level is read:
 
 ```
 file,color,overall,opening,middle,end
@@ -63,12 +70,17 @@ ext_KPMC2025_R6_Park-Yen.sgf,B,0.7034,1.0276,0.4950,0.7959
 ext_KPMC2025_R6_Park-Yen.sgf,W,1.1162,1.6556,0.7712,1.2675
 ```
 
-These are places on the model's own scale. `levels.csv` reads a place as a grade: for each phase, where the average
-game of each level of the pool stands (`phase,level,place,sides`), made to rise; a place between two levels is read on
-the straight line between them. Black's overall of 0.7034 lies between the average 7d game (0.551) and the average 8d
-game (0.719): a grade of 7.9. White's 1.1162 is at the average professional game (1.115): 10.0.
+`levels.csv` reads a place as a grade: for each phase, where the average game of each level of the pool stands
+(`phase,level,place,sides`), made to rise; a place between two levels is read on the straight line between them.
+Black's overall of 0.7034 lies between the average 7d game (0.551) and the average 8d game (0.719): a grade of 7.9.
+White's 1.1162 is at the average professional game (1.115): 10.0.
 
-The program needs Node.js. It is the program the model was built with, kept unchanged.
+## What one command runs
+
+1. the scored tables and the per-move table (`ai_scores`, `engine_rank`, `volatility`, `report`, `rank_moves`);
+2. the repeated-mistake rule (`rank_repeats`): the table the model was built on;
+3. `rank_curves grade model.json`: the places on the curves;
+4. the places read as grades by `levels.csv`.
 
 ## Files
 
@@ -76,8 +88,9 @@ The program needs Node.js. It is the program the model was built with, kept unch
 |---|---|
 | `model.json` | the model: `cells` (the usual move in each situation), and per phase the weights `w` and the curves `C` (`f`: the 50 points, `t`: their places). `curves` holds the same curves in plain units, for charts |
 | `levels.csv` | the reading of the scale as grades |
-| `rc4_winrate_first.js` | the program: build and grade. Dense; the five steps above are its whole method |
-| `rc4_grade.js` | grades a per-move table with a model |
+| `grade.c` | the grader `rc4-s-0qw` |
+| `../../src/rank_curves.c` | the grading: the measures, the situations, the place on the curves. The same numbers, digit for digit, as the program below: checked on 55,645 sides of the pool |
+| `rc4_winrate_first.js`, `rc4_grade.js` | the program the model was built with (Node.js), kept unchanged as the record of the build. Not needed to grade |
 | `contract.json` | how the model was built and the rules it keeps |
 
 ## Limits

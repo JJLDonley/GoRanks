@@ -42,7 +42,7 @@ node models/RC4-S-0QW/rc4_winrate_first.js M RC4-S-0QW MOVES.f32 45 SIDES.csv OU
 
 `MOVES.f32` is the per-move table after the repeated-mistake rule (`bin/rank_repeats`); `SIDES.csv` lists the sides
 to build on (`file,color`; nothing else is read). There is no chance in this training: the same table gives the same
-`model.json`.
+`model.json`. The build program is the one part of this repository that needs Node.js; grading does not.
 
 ## MS7-S-0QP
 

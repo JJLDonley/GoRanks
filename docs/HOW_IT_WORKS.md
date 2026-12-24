@@ -12,7 +12,7 @@ scored tables            one row a move and one row a side: points lost, win rat
    ▼
 moves.f32                the per-move table: 45 numbers a move. This is all a model sees of a game
    │
-   ├─ rc4 (RC4-S-0QW)        nine averages a phase  → the place on nine curves
+   ├─ rank_curves (RC4-S)    nine averages a phase  → the place on nine curves
    ├─ rank_stretch (MS7)     marks of every move    → the place of every stretch
    └─ rank_mc2 + rank_wr (CB1)  a network for opening and middle, a quality model for the endgame
    ▼
@@ -22,8 +22,9 @@ a place on the model's own scale
 grade: overall, opening, middle, end   (−14 … 12, docs/FORMATS.md "Rank scale")
 ```
 
-`game_review` runs the whole chain for one game. Each grader (`ms7-s-0qp`, `cb1-j-000`) runs it from `raw.jsonl.gz`
-on, so a game is analysed once and can be graded by every model.
+`goranks` runs the whole chain for one game and prints every model's grades. Underneath, `game_review` makes the
+analysis and the game page's data, and each grader (`rc4-s-0qw`, `ms7-s-0qp`, `cb1-j-000`) runs the chain from
+`raw.jsonl.gz` on, so a game is analysed once and can be graded by every model.
 
 ## 1. The analysis
 

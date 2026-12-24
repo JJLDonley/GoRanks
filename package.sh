@@ -9,15 +9,15 @@ BIN=${2:-bin}
 EXE=; [ -f "$BIN/game_review.exe" ] && EXE=.exe
 rm -rf "$DEST/bin" "$DEST/models"
 mkdir -p "$DEST/bin" "$DEST/models"
-for t in game_review analyse ai_scores report engine_rank volatility phase_quality viewer_export rank_moves rank_repeats \
-         rank_stretch rank_stretch_g rank_mc2 rank_wr ms7-s-0qp cb1-j-000; do
+for t in goranks game_review analyse ai_scores report engine_rank volatility phase_quality viewer_export rank_moves rank_repeats \
+         rank_curves rank_stretch rank_stretch_g rank_mc2 rank_wr rc4-s-0qw ms7-s-0qp cb1-j-000; do
     cp "$BIN/$t$EXE" "$DEST/bin/"
 done
 cp models/grader.txt "$DEST/models/"
 for m in models/*/; do
     m=$(basename "$m"); mkdir -p "$DEST/models/$m"
     for f in models/"$m"/*; do
-        case "$f" in *.c|*.h|*.md|*/contract.json) ;; *) cp "$f" "$DEST/models/$m/" ;; esac
+        case "$f" in *.c|*.h|*.md|*.js|*/contract.json) ;; *) cp "$f" "$DEST/models/$m/" ;; esac
     done
 done
 cp THIRD_PARTY_NOTICES.md "$DEST/"

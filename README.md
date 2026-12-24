@@ -44,41 +44,58 @@ What the models have in common, and what they never read, is in [docs/RULES.md](
 
 ## Quick start
 
-Build (Linux, or Windows in an MSYS2 UCRT64 shell; the needs are listed at the top of the [Makefile](Makefile)):
+**1. Get the programs.** Download the package for Linux or Windows from the releases page and unpack it, or build them
+(Linux, or Windows in an MSYS2 UCRT64 shell; the needs are listed at the top of the [Makefile](Makefile)):
 
 ```
 make          # every program, into bin/
 make test     # grades the sample game from its saved analysis; the answers must match to the byte
 ```
 
-Grade a game. `game_review` runs every step: KataGo's analysis, the tables, the grades.
+**2. Grade a game.** One command analyses the game with KataGo and grades it with every model:
 
 ```
-bin/game_review OUT_DIR GAME.sgf --katago /path/to/katago \
+bin/goranks GAME.sgf --katago /path/to/katago \
     --model kata1-b18c384nbt-s9996604416-d4316597426.bin.gz \
     --human-model b18c384nbt-humanv0.bin.gz \
     --config analysis_example.cfg
 ```
 
-| written to OUT_DIR | what |
+```
+ext_KPMC2025_R6_Park-Yen.sgf, Black
+                  overall      opening       middle      endgame
+  RC4-S-0QW     7.9          8.9          6.6          9.2
+  MS7-S-0QP     9.6 ±0.5     9.1 ±0.9    10.2 ±0.4     9.3 ±0.6
+  CB1-J-000     9.8         10.3 ±1.1     9.8 ±1.0     9.6
+
+ext_KPMC2025_R6_Park-Yen.sgf, White
+                  overall      opening       middle      endgame
+  RC4-S-0QW    10.0         11.5          9.0         11.1
+  MS7-S-0QP    10.1 ±0.3    10.1 ±0.1     9.9 ±0.2    11.0 ±0.6
+  CB1-J-000     9.6         10.4 ±1.1     8.9 ±1.4     9.7
+```
+
+It writes a folder `GAME.goranks` (or `--out DIR`):
+
+| file | what |
 |---|---|
 | `raw.jsonl.gz` | KataGo's analysis of every move: 1,000 visits, ownership, and the 17 human profiles. Keep it: every model grades from this file, so a game is analysed once |
-| `grades.csv` | MS7-S-0QP's grades: `file,color,phase,rank,label,pm` |
+| `grades.csv` | every model's grades: `model,file,color,phase,rank,pm` |
 | `review.json` | everything a game page shows: grades, highlights, the measures per phase, every move's row, KataGo's search of every position |
 
-The other models grade the same analysis:
+The KataGo options can be set once instead, as `GORANK_KATAGO`, `GORANK_MODEL`, `GORANK_HUMAN_MODEL` and
+`GORANK_CONFIG`; then `bin/goranks GAME.sgf` is the whole command.
+
+**Grade again without KataGo:** `bin/goranks --raw GAME.goranks/raw.jsonl.gz`. To try the programs with no KataGo at
+all, copy `tests/sample/raw.jsonl.gz` somewhere and run that command on the copy.
+
+**One model alone.** Each model has its own grader, which reads the analysis and prints
+`file,color,phase,rank,label,pm`:
 
 ```
-bin/cb1-j-000 OUT_DIR/raw.jsonl.gz
-bin/ms7-s-0qp OUT_DIR/raw.jsonl.gz
-```
-
-```
-file,color,phase,rank,label,pm
-ext_KPMC2025_R6_Park-Yen.sgf,B,overall,9.63,9d,0.45
-ext_KPMC2025_R6_Park-Yen.sgf,B,opening,9.05,9d,0.91
-ext_KPMC2025_R6_Park-Yen.sgf,B,middle,10.18,pro,0.39
-ext_KPMC2025_R6_Park-Yen.sgf,B,end,9.30,9d,0.56
+bin/rc4-s-0qw GAME.goranks/raw.jsonl.gz
+bin/ms7-s-0qp GAME.goranks/raw.jsonl.gz
+bin/cb1-j-000 GAME.goranks/raw.jsonl.gz
 ```
 
 `rank` is the grade and `pm` its ±. `label` is an older column (the nearest level as a word); show `rank`.
@@ -87,16 +104,15 @@ ext_KPMC2025_R6_Park-Yen.sgf,B,end,9.30,9d,0.56
 human network (the 17 human profiles need it). The models were trained on analysis at 1,000 visits a move; grade games
 analysed the same way. The pool is even games on 19×19 of 100 moves or more; other boards are not analysed.
 
-**Without KataGo.** `tests/sample/` holds one game and its saved analysis. Copy the two files somewhere and run
-`bin/game_review OUT_DIR game.sgf --raw raw.jsonl.gz`: `--raw` skips the analysis step.
-
 ## In another program
 
 The programs are plain command-line tools with files in and files out, so a model is put into another program by
 running it:
 
-1. Run `game_review` (or your own KataGo and `analyse`) to get `raw.jsonl.gz`.
-2. Run a grader on it and read `rank` and `pm` from its CSV, or read `review.json`.
+1. Run `goranks GAME.sgf --out DIR`.
+2. Read `DIR/grades.csv`, or `DIR/review.json` for the whole game page.
+
+Or step by step: `game_review` makes `raw.jsonl.gz`, and each grader reads it.
 
 `bin/` and `models/` must stay side by side; `GORANK_MODELS` names the models folder when they do not.
 [Gifu](https://github.com/JJLDonley/Gifu) ships these programs this way and shows `review.json` as its game review.
@@ -108,7 +124,7 @@ Every file format is in [docs/FORMATS.md](docs/FORMATS.md).
 |---|---|
 | `models/` | one folder a model: its weights, its level readings, its contract (how it was built and the rules it keeps), its README |
 | `src/` | the programs: the analysis and table steps, and each model's own program (training and grading in one file) |
-| `docs/` | [how a game becomes a grade](docs/HOW_IT_WORKS.md), [the rules](docs/RULES.md), [the file formats](docs/FORMATS.md), [how the models were trained](docs/TRAINING.md) |
+| `docs/` | [how a game becomes a grade](docs/HOW_IT_WORKS.md), [every input of every model](docs/INPUTS.md), [the rules](docs/RULES.md), [the file formats](docs/FORMATS.md), [how the models were trained](docs/TRAINING.md) |
 | `tests/` | the sample game, its analysis and the answers every build must give |
 | `third_party/` | yyjson, the JSON reader ([notices](THIRD_PARTY_NOTICES.md)) |
 

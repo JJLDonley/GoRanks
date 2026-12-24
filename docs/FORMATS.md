@@ -379,8 +379,7 @@ phase, in order of first appearance.
 ## Per-move dump (moves.f32)
 
 Writer: `rank_moves` with `RANK_MOVES_DUMP=FILE` (the graders also set `RANK_MOVES_DUMP_ONLY=1`: dump, then exit).
-Readers: every model program (`rank_stretch`, `rank_stretch_g`, `rank_mc2`, `rank_wr`, `rank_repeats`, and RC4-S-0QW's
-`rc4.js`). This table is the models' whole view of a game. No header, no version field.
+Readers: every model program (`rank_curves`, `rank_stretch`, `rank_stretch_g`, `rank_mc2`, `rank_wr`, `rank_repeats`). This table is the models' whole view of a game. No header, no version field.
 
 **Layout:** rows of 45 IEEE-754 binary32 values in the writer's native byte order (`fwrite` of a `float[45]`; the
 tools run on x86-64, so **little-endian**). Row stride 180 bytes; file size = rows × 180. Rows are in game-reading order, **not grouped by player**; readers group them by
@@ -487,9 +486,12 @@ Phases by move number (1-based): **opening 1–60, middle 61–150, end 151+**; 
 One grader per model, the same call and the same columns:
 
 ```
+bin/rc4-s-0qw [--work DIR] RAW... > grades.csv
 bin/ms7-s-0qp [--work DIR] RAW... > grades.csv
 bin/cb1-j-000 [--work DIR] RAW... > grades.csv
 ```
+
+`bin/goranks` runs all three and writes one file, `model,file,color,phase,rank,pm`.
 
 `RAW`: raw analysis files named `*.gz` or `*.grpk` (format above). Output on stdout, **LF** line endings, header
 first; one row per side and phase graded:
