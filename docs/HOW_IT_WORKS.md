@@ -77,7 +77,7 @@ Each model places a group of moves (a phase, a game, a stretch) on its own scale
 ## 5. From the scale to a grade
 
 RC4-S-0QW and MS7-S-0QP know nothing of ranks: their scales are learned from the play alone. To read a place as a
-grade, each model folder holds a small table of where the games of each level of the training pool stand on the
+grade, each model folder holds a small table of where the games of each level stand on the
 scale, per phase, made to rise with the level:
 
 | model | file | a level's bar |
@@ -87,7 +87,7 @@ scale, per phase, made to rise with the level:
 | CB1-J-000 (endgame) | `end.json` | the average endgame of the level |
 
 A place between two bars is read on the straight line between them. The table is a reading of the scale, not part of
-the model: another pool, or another choice of bar, gives another reading from the same model.
+the model: other games, or another choice of bar, gives another reading from the same model.
 
 ## 6. The overall
 

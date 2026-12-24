@@ -1,20 +1,11 @@
 {
  "name": "MS7-S-0QP",
- "purpose": "MS6-S-0QP made to learn and to grade by stretches, on the strict B18 pool. A stretch is a run of one side's moves in a row, of any length, from one move to all of them, at every place. Every lesson is one of all those stretches, whose place has to tell the side's other moves; every grade is made of the places of all the stretches of its moves. No rank and no result is read",
- "changes_from": {
-  "model": "MS6-S-0QP",
-  "only_change": "stretches: the lessons are stretches of every length and place, and every grade is made from all the stretches of its moves (N of one move, N-1 of two, ... one of all N). The moves of an endgame under 20 moves count in the overall (with the middle game's). The marks, the totals and the model are unchanged"
- },
- "games": "the strict B18 pool: 46,370 sides (docs/TRAINING.md). Not published",
+ "purpose": "A self-learning scale that learns and grades by stretches. A stretch is a run of one side's moves in a row, of any length, from one move to all of them, at every place. Every lesson is one of all those stretches, whose place has to tell the side's other moves; every grade is made of the places of all the stretches of its moves. No rank and no result is read",
+ "games": "games analysed by KataGo's B18 network at 1,000 visits a move. Not published",
  "per_move_table": {
   "values_a_move": 45,
   "format": "docs/FORMATS.md, \"Per-move dump\""
  },
- "games_kept": [
-  "even",
-  "100+ moves",
-  "players checked"
- ],
  "code": [
   "src/rank_stretch.c"
  ],
@@ -108,24 +99,8 @@
    "rule": "Every move counts: the repeated-mistake rule is not applied in this model",
    "checked": "by reading the code and the tables"
   },
-  "no-pros-below-pro": {
-   "rule": "No professional is in a rank below the professional level. A side labelled under the professional level is out when its game file is a professional file (fox_pro, fox_top, kd_) or its player is a known professional account (a list of known accounts, by the name in the game file; the list is not published). 955 sides were out by this rule, 952 of them labelled 9d",
-   "checked": "by reading the code and the tables"
-  },
-  "strict-top": {
-   "rule": "The AI, top professional and professional levels only: the lowest quarter of each level is out, by the play itself (the side's place in its level by first-choice rate and by points lost a move, averaged; no model's grade is read). The AI level is CGOS games only. No other level is cut",
-   "checked": "by reading the code and the tables"
-  },
-  "below-the-pros": {
-   "rule": "9d, 8d and 7d: a side above the average professional game is out: best move % and accuracy above, and points lost a move under, the average of the pool's whole professional level (64.4 %, 66.0, 0.70). 930 sides: 634 of 9d, 222 of 8d, 74 of 7d",
-   "checked": "by reading the code and the tables"
-  },
-  "four-signs": {
-   "rule": "Every level below the professional level: a side is out when its game shows all four signs of outside help: best move 70 % or more, accuracy 70 or more (Hawk Eye's, as in LizzieYzy), points lost a move at or under the top professional average (0.56), and a win-rate graph that ends at 90 % or more and never dips more than 10 points under its best so far. 164 sides showed them; 152 of those are 9d, 8d or 7d sides also out by the rule before",
-   "checked": "by reading the code and the tables"
-  },
   "games": {
-   "rule": "Even games of 100 moves or more, each game once, no banned players",
+   "rule": "Even games of 100 moves or more, each game once",
    "checked": "by a test at every training"
   },
   "steady": {

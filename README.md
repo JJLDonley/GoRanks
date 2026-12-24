@@ -18,8 +18,8 @@ Grades are numbers on one scale, with fractions between the levels:
 | 11 | the top professionals' games |
 | 12 | AI (KataGo against itself) |
 
-A 7.4 is a game played between the 7d and the 8d games of the training pool. Above 9d the grade is written as its
-digits (10.6): it says the game was played like the pool's professional games, not that the player is a professional.
+A 7.4 is a game played between the 7d and the 8d games the models were trained on. Above 9d the grade is written as
+its digits (10.6): it says the game was played like professional games, not that the player is a professional.
 
 The phases are fixed by move number: opening 1–60, middle game 61–150, endgame 151 on. A phase is graded when the
 player made at least 20 moves in it. The overall weighs the phases by the length of the game
@@ -32,11 +32,11 @@ can be read three ways.
 
 | model | what it is | learns from | trained on |
 |---|---|---|---|
-| [RC4-S-0QW](models/RC4-S-0QW) | **The base scale.** Statistics only, no network: nine measures of a game, one curve per measure along a single quality scale; a game is placed where it fits all nine curves best | the play alone: no rank, no result | 46,366 sides, KataGo b18 at 1,000 visits |
-| [MS7-S-0QP](models/MS7-S-0QP) | **A self-learning scale graded by stretches.** Every move is marked; every run of a player's moves, of every length, is placed on the scale, and the grade is made from all of them. It can also grade any single run of moves (a highlight) | the play alone: no rank, no result | 46,370 sides, KataGo b18 at 1,000 visits |
-| [CB1-J-000](models/CB1-J-000) | **Two models joined by phase.** A network trained on pairs of games grades the opening and the middle game; a win-rate-first quality model grades the endgame | opening and middle: which of two games has the higher declared rank. Endgame: the play alone | the two parts' own pools (see its README) |
+| [RC4-S-0QW](models/RC4-S-0QW) | **The base scale.** Statistics only, no network: nine measures of a game, one curve per measure along a single quality scale; a game is placed where it fits all nine curves best | the play alone: no rank, no result | KataGo B18, 1,000 visits a move |
+| [MS7-S-0QP](models/MS7-S-0QP) | **A self-learning scale graded by stretches.** Every move is marked; every run of a player's moves, of every length, is placed on the scale, and the grade is made from all of them. It can also grade any single run of moves (a highlight) | the play alone: no rank, no result | KataGo B18, 1,000 visits a move |
+| [CB1-J-000](models/CB1-J-000) | **Two models joined by phase.** A network trained on pairs of games grades the opening and the middle game; a win-rate-first quality model grades the endgame | opening and middle: which of two games has the higher declared rank. Endgame: the play alone | KataGo B18, 1,000 visits a move |
 
-RC4-S-0QW and MS7-S-0QP build their scale without ever reading a rank. The levels of the training pool are used once,
+RC4-S-0QW and MS7-S-0QP build their scale without ever reading a rank. The levels of the training games are used once,
 afterwards, to read a place on the scale as a grade: `levels.csv` and `bars.csv` in the model folders are those
 readings, and they can be replaced without touching the model.
 
@@ -100,9 +100,9 @@ bin/cb1-j-000 GAME.goranks/raw.jsonl.gz
 
 `rank` is the grade and `pm` its ±. `label` is an older column (the nearest level as a word); show `rank`.
 
-**KataGo.** Any KataGo 1.15 or later with its analysis engine, the b18 network the pool was analysed with, and the
+**KataGo.** Any KataGo 1.15 or later with its analysis engine, the B18 network, and the
 human network (the 17 human profiles need it). The models were trained on analysis at 1,000 visits a move; grade games
-analysed the same way. The pool is even games on 19×19 of 100 moves or more; other boards are not analysed.
+analysed the same way. The models are for even games on 19×19 of 100 moves or more; other boards are not analysed.
 
 ## In another program
 
@@ -128,9 +128,9 @@ Every file format is in [docs/FORMATS.md](docs/FORMATS.md).
 | `tests/` | the sample game, its analysis and the answers every build must give |
 | `third_party/` | yyjson, the JSON reader ([notices](THIRD_PARTY_NOTICES.md)) |
 
-**Not here: the analysed games.** The training pool is tens of thousands of games with a full KataGo search of every
-move, far too large for a repository. This repository holds the models, their weights and the source code only.
-[docs/TRAINING.md](docs/TRAINING.md) says what the pool was and how a model is rebuilt from a pool of your own.
+**Not here: the analysed games.** The models were trained on games analysed by KataGo's B18 network at 1,000 visits a
+move. Analysed games are far too large for a repository: this one holds the models, their weights and the source code
+only. [docs/TRAINING.md](docs/TRAINING.md) says how a model is rebuilt from analysed games of your own.
 
 ## The same answer on every machine
 

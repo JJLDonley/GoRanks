@@ -121,9 +121,7 @@ the phase; and the 17 human profiles as one reading.
 
 | model | where a rank is used |
 |---|---|
-| RC4-S-0QW | only in `levels.csv`: the average game of each level of the pool, to read a place as a grade |
+| RC4-S-0QW | only in `levels.csv`: the average game of each level, to read a place as a grade |
 | MS7-S-0QP | only in `bars.csv` and `stretch_bars.csv`: the median game, and the median run, of each level |
 | CB1 opening, middle | in the training: which of two games has the higher declared rank. Not as an input |
 | CB1 endgame | only in `end.json`: the average endgame of each level |
-
-The levels of the pool also decided which games were left out of it (docs/RULES.md, "The training pool").

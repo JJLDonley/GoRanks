@@ -1,26 +1,16 @@
 # How the models were trained
 
-The analysed games are not in this repository: a full KataGo search of every move of tens of thousands of games is
-far too large. This page says what the pool was and how each model is rebuilt from a pool of your own.
+Trained on games analysed by KataGo's B18 network
+(`kata1-b18c384nbt-s9996604416-d4316597426`) at 1,000 visits a move. Each search kept the ownership of every point, and the 17 human
+profiles of `b18c384nbt-humanv0` were asked about every position.
 
-## The pool
+The analysed games are not in this repository: a full search of every move of that many games is far too large. This
+page says how each model is rebuilt from analysed games of your own.
 
-**The strict B18 pool**: 46,370 sides of even 19×19 games of 100 moves or more (a side is one player in one game).
+RC4-S-0QW and MS7-S-0QP never read a rank. The levels of the games are used afterwards, to read the finished scale as
+grades.
 
-| level | games from |
-|---|---|
-| 15k … 9d | Fox, filed by the rank declared in the game |
-| 10 (professional), 11 (top professional) | Fox professional games and published professional game records |
-| 12 (AI) | CGOS, recent KataGo against itself |
-
-Every game was analysed by KataGo with the network `kata1-b18c384nbt-s9996604416-d4316597426` at 1,000 visits a move,
-with ownership, and with the 17 human profiles of `b18c384nbt-humanv0`. Which games were left out, and why, is in
-[RULES.md](RULES.md), "The training pool".
-
-The declared ranks file the games into levels. RC4-S-0QW and MS7-S-0QP never read them: they are used afterwards, to
-read the finished scale as grades.
-
-## A pool of your own
+## From your own games
 
 1. **Analyse** every game, every move: `bin/analyse OUT.csv SGF_DIR --visits 1000 --skip 0 --sample 0 --raw RAW.jsonl.gz`
    with the 17 profiles
@@ -31,7 +21,7 @@ read the finished scale as grades.
 3. **Write the per-move table**: `rank_moves` with `RANK_MOVES_DUMP=moves.f32` (45 numbers a move) and the list of
    sides. The graders' `--work DIR` shows every call and keeps every file of these three steps for one game.
 4. **Train** the model on the table, as below.
-5. **Read the scale**: place the pool's games with the finished model and write the level table (`levels.csv`,
+5. **Read the scale**: place your games with the finished model and write the level table (`levels.csv`,
    `bars.csv`): for each phase and level, the average or median place of that level's games, made to rise.
 
 ## RC4-S-0QW
@@ -61,8 +51,8 @@ Nothing is trained for CB1-J-000 itself: it joins two models that were trained b
 
 - **MC2-C-040** (opening, middle): `src/rank_mc2.c` over `src/rank_mm.c`. The weights and the grader are exact. The
   training program has changed since this model was trained, so today's source does not reproduce these weights.
-- **MS4-M-0QW** (endgame): `src/rank_wr.c`, training and grading in one file, on a pool of every server's games
-  analysed at 100 visits.
+- **MS4-M-0QW** (endgame): `src/rank_wr.c`, training and grading in one file. This part was trained on analysis
+  at 100 visits a move.
 
 ## What a contract is
 

@@ -3,8 +3,9 @@
 A model that learns its scale from the play alone and grades a game from every stretch of it. A stretch is a run of
 one player's moves in a row, of any length: from a single move to all of them, at every place in the game.
 
-Name: learned scale on the moves (MS), version 7, built on the strict pool (S), nothing removed (0), the
-quality-of-play rules (QP).
+Trained on games analysed by KataGo's B18 network at 1,000 visits a move.
+
+Name: learned scale on the moves (MS), version 7, training set S, nothing removed (0), the quality-of-play rules (QP).
 
 ## How it works
 
@@ -75,7 +76,7 @@ highlights in `review.json`: the clean runs of five moves or more, each graded b
 
 The model's places know nothing of ranks. Two tables read them:
 
-- `bars.csv` (`phase,level,place`): where the median game of each level of the pool stands, per phase, made to rise.
+- `bars.csv` (`phase,level,place`): where the median game of each level stands, per phase, made to rise.
   A place between two bars is read on the straight line between them.
 - `stretch_bars.csv` (`phase,moves,level,place`): the same for a run of moves: the median run of each level, by the
   run's length (5 to 80 moves) and the phase of its middle move. So a short brilliant run is read against other short
@@ -96,6 +97,6 @@ The model's places know nothing of ranks. Two tables read them:
 
 - The bars are the median games of levels filed by declared rank, and declared ranks are loose: one level's games
   spread over several grades.
-- Built on analysis at 1,000 visits with the b18 network. Grade games analysed the same way.
+- Built on analysis at 1,000 visits with the B18 network. Grade games analysed the same way.
 - Two single trainings read the kyu range a little differently in the endgame (about half a rank); the shipped model
   averages three to steady this.
