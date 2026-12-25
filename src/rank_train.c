@@ -26,6 +26,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "phase_rule.h"
 
 typedef int32_t i32;
 typedef int64_t i64;
@@ -345,9 +346,13 @@ static void load_levels(const char *path) {
     Csv c;
     csv_open(&c, path);
     i32 file = csv_col(&c, "file"), color = csv_col(&c, "color"), move = csv_col(&c, "move"), level = csv_col(&c, "level");
+    /* GORANK_PHASES=length (phase_rule.h): the phase of a move is by its game's length, engine_rank's fifth value */
+    i32 length = phases_by_length() ? csv_col(&c, "game_moves") : -1;
+    if (phases_by_length() && c.n_header && length < 0) die("GORANK_PHASES=length needs levels made under it (no game_moves column)", path);
     while (csv_read(&c)) {
         i64 mv = strtol(csv_get(&c, move), NULL, 10);
         i32 ph = mv >= 1 && mv <= 60 ? 1 : mv >= 61 && mv <= 150 ? 2 : mv >= 151 ? 3 : -1;
+        if (length >= 0 && mv >= 1) ph = 1 + phase_rule(mv, strtol(csv_get(&c, length), NULL, 10));
         if (ph < 0) continue;
         f64 lv = strtod(csv_get(&c, level), NULL);
         i32 at = find_player(csv_get(&c, file), csv_get(&c, color)[0], true);

@@ -14,7 +14,7 @@ moves.f32                the per-move table: 45 numbers a move. This is all a mo
    │
    ├─ rank_curves (RC5-S)    nine averages a phase  → the place on nine curves
    ├─ rank_stretch (MS7)     marks of every move    → the place of every stretch
-   └─ rank_mc2 + rank_wr (CB1)  a network for opening and middle, a quality model for the endgame
+   └─ rank_mc2s + rank_hp (CB2) a network for opening and middle, a quality scale for the endgame
    ▼
 a place on the model's own scale
    │  the model's level reading (levels.csv, bars.csv, end.json)
@@ -23,7 +23,7 @@ grade: overall, opening, middle, end   (−14 … 12, docs/FORMATS.md "Rank scal
 ```
 
 `goranks` runs the whole chain for one game and prints every model's grades. Underneath, `game_review` makes the
-analysis and the game page's data, and each grader (`rc5-s-0qw`, `ms7-s-0qp`, `cb1-j-000`) runs the chain from
+analysis and the game page's data, and each grader (`rc5-s-0qw`, `ms7-s-0qp`, `cb2-j-000`) runs the chain from
 `raw.jsonl.gz` on, so a game is analysed once and can be graded by every model.
 
 ## 1. The analysis
@@ -71,8 +71,8 @@ Each model places a group of moves (a phase, a game, a stretch) on its own scale
   finds the point on nine rising curves that fits them best. [models/RC5-S-0QW](../models/RC5-S-0QW/README.md)
 - **MS7-S-0QP** marks every move, and places every run of the player's moves in a row, from one move to all of them.
   The grade is the average over all those stretches. [models/MS7-S-0QP](../models/MS7-S-0QP/README.md)
-- **CB1-J-000** runs two models: a network with attention over the moves for the opening and the middle game, and a
-  win-rate-first quality model for the endgame. [models/CB1-J-000](../models/CB1-J-000/README.md)
+- **CB2-J-000** runs two models: a network with attention over the moves for the opening and the middle game, and a
+  self-learning quality scale for the endgame. [models/CB2-J-000](../models/CB2-J-000/README.md)
 
 ## 5. From the scale to a grade
 
@@ -84,12 +84,12 @@ scale, per phase, made to rise with the level:
 |---|---|---|
 | RC5-S-0QW | `levels.csv` | the average game of the level |
 | MS7-S-0QP | `bars.csv`, `stretch_bars.csv` | the median game of the level; for a stretch, the median run of that length |
-| CB1-J-000 (endgame) | `end.json` | the average endgame of the level |
+| CB2-J-000 (endgame) | `end.json` | the average endgame of the level |
 
 A place between two bars is read on the straight line between them. The table is a reading of the scale, not part of
 the model: other games, or another choice of bar, gives another reading from the same model.
 
 ## 6. The overall
 
-The overall is made of the three phases, weighted by the length of the game (docs/RULES.md, "The overall"). CB1-J-000
+The overall is made of the three phases, weighted by the length of the game (docs/RULES.md, "The overall"). CB2-J-000
 uses fixed weights instead: 20 % opening, 40 % middle, 40 % endgame.

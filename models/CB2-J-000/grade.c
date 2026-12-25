@@ -1,15 +1,16 @@
-/* CB1-J-000: two models joined by phase, always run together. Nothing is trained here.
- *   opening, middle : MC2-C-040        (mc2.bin, with its ± per band, pm.json)
- *   endgame         : MS4-M-0QW (wr.bin), on the moves under the repeated-mistake rule (rank_repeats), read as a rank by end.json
+/* CB2-J-000: two models joined by phase, always run together. CB1-J-000 with both parts trained again under the phase
+ * rule (src/phases.h) and Zhangqi's same-mistake rule (src/rank_repeats_zq.c). Nothing is trained here.
+ *   opening, middle : MC2-S-041 (mc2.bin)
+ *   endgame         : MS5-S-0QW (hp.bin), read as a rank by end.json
  *   overall         : 20 % opening + 40 % middle + 40 % endgame of the three grades as printed; without an endgame grade,
  *                     1/3 opening + 2/3 middle
- *   cb1-j-000 [--work DIR] RAW... > grades.csv
- * Output: file,color,phase,rank,label,pm. A phase needs 20+ of the side's moves in it. The endgame and the overall have no ± yet
- * (an empty pm). See README.md. */
-#define MODEL "CB1-J-000"
+ *   cb2-j-000 [--work DIR] RAW... > grades.csv
+ * Output: file,color,phase,rank,label,pm. The opening and the middle game need 20 of the side's moves, the endgame 10; a
+ * game under 170 moves has no endgame. There is no ± (pm is empty). See README.md. */
+#define MODEL "CB2-J-000"
 #include "../../src/common.h"
 
-static const char USAGE[] = "usage: cb1-j-000 [--work DIR] RAW... > grades.csv\n";
+static const char USAGE[] = "usage: cb2-j-000 [--work DIR] RAW... > grades.csv\n";
 #define STRIDE "45"   /* the graders' per-move table: index, phase, 35 signals, 8 cells a row */
 
 /* every side in the scored games: file,color (from ai_scores' table) */
@@ -49,21 +50,7 @@ static char *read_text(const char *path) {
     return text;
 }
 
-/* MC2-C-040's ± per band of the grade: {"opening": {"pm": [a, b, c, d]}, ...} */
-static double PM[4][4];
-static int band(double r) { return r <= 0 ? 0 : r <= 6 ? 1 : r <= 9 ? 2 : 3; }
-static void load_pm(const char *path) {
-    char *text = read_text(path);
-    for (int p = 0; p < 4; p++) {
-        char key[32];
-        snprintf(key, sizeof key, "\"%s\"", PHASES[p]);
-        char *s = strstr(text, key);
-        if (!s || !(s = strstr(s, "\"pm\"")) || !(s = strchr(s, '['))) die("%s: no ± for %s", path, PHASES[p]);
-        for (int b = 0; b < 4; b++) PM[p][b] = strtod(s + 1, &s);
-    }
-}
-
-/* MS4-M-0QW's endgame grade -> rank: {"rank": [...], "mean": [...]}, straight lines between the points */
+/* MS5-S-0QW's endgame grade -> rank: {"rank": [...], "mean": [...]}, straight lines between the points */
 static double END_RANK[64], END_MEAN[64];
 static int END_N;
 static int load_list(const char *text, const char *key, double *out, const char *path) {
@@ -112,27 +99,33 @@ int main(int argc, char **argv) {
     paths_init();
     argc = work_init(argc, argv);
     check_raws(argc - 1, argv + 1, USAGE);
-    load_pm(model_file(MODEL, "pm.json"));
     load_end(model_file(MODEL, "end.json"));
 
-    /* the scoring and the per-move table both models read */
-    score(SCORE_ALL, argc - 1, argv + 1);
+    /* the per-move table both models read, its phases marked by the game's length (src/phases.h); every game's length */
+    score(SCORE_MOVES, argc - 1, argv + 1);
     read_moves(work("moves.f32"), argc - 1, argv + 1);
-
-    /* MC2-C-040 */
     Args a = {0};
-    args_addl(&a, tool("rank_mc2"), model_file(MODEL, "mc2.bin"), "--apply", NULL);
-    add_tables(&a);
-    args_addl(&a, "--moves", work("moves.f32"), "--grade", work("grmm.csv"), NULL);
-    run(&a, work("grade.log"));
-
-    /* MS4-M-0QW, on the moves under the repeated-mistake rule */
-    args_addl(&a, tool("rank_repeats"), work("moves_r2.f32"), work("moves.f32"), STRIDE, NULL);
+    args_addl(&a, tool("rank_phases"), work("moves_ph.f32"), work("moves.f32"), STRIDE, "--lengths", work("lengths.csv"), NULL);
+    run(&a, work("phases.log"));
+    /* the game tables MC2 reads, with the same marks: the scoring again, under the phase rule (src/phase_rule.h) */
+    plat_setenv("GORANK_PHASES", "length");
+    plat_setenv("GORANK_LENGTHS", work("lengths.csv"));
+    score(SCORE_ALL, argc - 1, argv + 1);
+    /* the same mistake made again counts once, as Zhangqi counts it */
+    args_addl(&a, tool("rank_repeats_zq"), work("moves_ph_rz.f32"), work("moves_ph.f32"), STRIDE, "--keep", "20,20,10", NULL);
     for (int i = 1; i < argc; i++) args_add(&a, argv[i]);
     args_addl(&a, "--table", work("repeats.tsv"), NULL);
     run(&a, work("repeats.log"));
-    args_addl(&a, tool("rank_wr"), "grade", model_file(MODEL, "wr.bin"), work("moves_r2.f32"), STRIDE, work("wr.csv"), NULL);
-    run(&a, work("wr.log"));
+
+    /* MC2-S-041 */
+    args_addl(&a, tool("rank_mc2s"), model_file(MODEL, "mc2.bin"), "--apply", NULL);
+    add_tables(&a);
+    args_addl(&a, "--moves", work("moves_ph_rz.f32"), "--grade", work("grmm.csv"), NULL);
+    run(&a, work("grade.log"));
+
+    /* MS5-S-0QW */
+    args_addl(&a, tool("rank_hp"), "grade", model_file(MODEL, "hp.bin"), work("moves_ph_rz.f32"), STRIDE, work("hp.csv"), NULL);
+    run(&a, work("hp.log"));
 
     /* the sides in MC2's order; g[side]: opening, middle, endgame */
     Keys sides = {0};
@@ -157,7 +150,7 @@ int main(int argc, char **argv) {
         if ((p == 1 || p == 2) && *c.v[3]) g[s][p - 1] = atof(c.v[3]);
     }
     csv_close(&c);
-    csv_open(&c, work("wr.csv"));   /* file,color,overall,opening,middle,end */
+    csv_open(&c, work("hp.csv"));   /* file,color,overall,opening,middle,end */
     while (csv_next(&c)) {
         if (c.n < 6 || !*c.v[5]) continue;
         char key[1024];
@@ -173,8 +166,8 @@ int main(int argc, char **argv) {
         if (!isnan(o) && !isnan(m))
             all = isnan(e) ? printed(o) / 3 + 2 * printed(m) / 3 : 0.2 * printed(o) + 0.4 * printed(m) + 0.4 * printed(e);
         row(sides.keys[s], "overall", all, NAN);
-        row(sides.keys[s], "opening", o, isnan(o) ? NAN : PM[1][band(o)]);
-        row(sides.keys[s], "middle", m, isnan(m) ? NAN : PM[2][band(m)]);
+        row(sides.keys[s], "opening", o, NAN);
+        row(sides.keys[s], "middle", m, NAN);
         row(sides.keys[s], "end", e, NAN);
     }
     return 0;

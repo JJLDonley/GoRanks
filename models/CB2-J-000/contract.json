@@ -1,0 +1,214 @@
+{
+ "name": "CB2-J-000",
+ "purpose": "Two models joined by phase: MC2-S-041 grades the opening and the middle game, MS5-S-0QW the endgame. CB1-J-000 with both parts trained again under the phase rule and Zhangqi's same-mistake rule",
+ "games": "games analysed by KataGo's B18 network at 1,000 visits a move. Not published",
+ "per_move_table": {
+  "values_a_move": 45,
+  "format": "docs/FORMATS.md, \"Per-move dump\"",
+  "made_by": "rank_moves, then rank_phases --lengths, then rank_repeats_zq --keep 20,20,10"
+ },
+ "overall": "20 % opening + 40 % middle + 40 % endgame of the three grades as printed; without an endgame grade, 1/3 opening + 2/3 middle",
+ "parts": {
+  "MC2-S-041": {
+   "grades": "opening, middle",
+   "file": "mc2.bin",
+   "purpose": "A network on the per-move signals with attention over the moves, and on measures of the game and of each phase; taught which of two games has the higher declared rank",
+   "code": [
+    "src/rank_mc2s.c",
+    "src/rank_mmg.c",
+    "src/rank_nn.c",
+    "src/rank_train.c",
+    "src/rank_play.h",
+    "src/platform.h",
+    "src/phase_rule.h",
+    "src/phases.h"
+   ],
+   "settings": {
+    "passes": 30,
+    "starts": "the model from seed 0, a second from seed 100, trained side by side, 6 threads each",
+    "training": "--label-top 12 --ai-weight 5 --folds 0",
+    "tables": "report.csv, engine_rank.csv, volatility.csv and levels.csv made with GORANK_PHASES=length and each game's length from the per-move table (GORANK_LENGTHS: the file rank_phases --lengths writes), at the graders' thresholds",
+    "built": "gcc -O2 -ffp-contract=off -std=c17 -static -DDUMP_STRIDE=(2+35+8) (the Makefile of GoRanks: the same numbers on every machine)"
+   },
+   "env": {
+    "GORANK_PHASES": "length"
+   },
+   "train": [
+    [
+     "bin/rank_mc2s",
+     "{OUT}.bin",
+     "--report",
+     "report.csv",
+     "--engine",
+     "engine_rank.csv",
+     "--extra",
+     "volatility.csv",
+     "--levels",
+     "levels.csv",
+     "--train-servers",
+     "{SERVERS}",
+     "--label-top",
+     "12",
+     "--ai-weight",
+     "5",
+     "--folds",
+     "0",
+     "--epochs",
+     "30",
+     "--threads",
+     "6",
+     "--seed",
+     "0",
+     "--moves",
+     "{MOVES}",
+     "--cal",
+     "{OUT}.cal.csv"
+    ]
+   ],
+   "grade": [
+    "bin/rank_mc2s",
+    "{MODEL}",
+    "--apply",
+    "--report",
+    "report.csv",
+    "--engine",
+    "engine_rank.csv",
+    "--extra",
+    "volatility.csv",
+    "--levels",
+    "levels.csv",
+    "--moves",
+    "{MOVES}",
+    "--grade",
+    "{CSV}"
+   ],
+   "rules": {
+    "quality": {
+     "rule": "A grade says how well the moves were played. The winner, the server, the players and Zhangqi's grades are not read",
+     "checked": "by hand"
+    },
+    "taught-by-ranks": {
+     "rule": "The model learns from pairs of games: which of the two has the higher declared rank. The rank only orders a pair; no rank and no server is read when a game is graded",
+     "checked": "by hand: with one rank and one server written for every side before grading, the grades come out unchanged"
+    },
+    "blind": {
+     "rule": "The game's result is not read: its signal is blanked",
+     "checked": "by a test at every training: with the result written over in every row, no grade moved"
+    },
+    "names": {
+     "rule": "Server, players and file name never move a grade",
+     "checked": "by a test at every training: no grade moved"
+    },
+    "games": {
+     "rule": "Even games of 100 moves or more, each game once",
+     "checked": "by a test at every training"
+    },
+    "phases": {
+     "rule": "Opening 1-60, middle game 61-150, endgame 151 on when the game has 170 moves or more (20 endgame moves, 10 a player). A game that ends before move 170 has no endgame: its moves past 150 are middle game, and the opening is longer by half their number. A phase is graded from 20 of the player's moves",
+     "checked": "by hand: the moves each phase holds in the report were counted against the per-move table"
+    },
+    "repeats": {
+     "rule": "The same mistake made again counts once, as Zhangqi counts it: a blunder (a move that is not KataGo's best and loses over 10 points or over 30 % win rate) made again on the player's very next move, with exactly the same best point, is not counted; a run of them is one mistake",
+     "checked": "by hand: in the per-move table. The whole-game and per-phase measures the model also reads count every move"
+    },
+    "steady": {
+     "rule": "Training the same model again gives nearly the same grades: two starts are at most 0.5 ranks apart on average, overall and in every phase",
+     "checked": "by a test at every training: two starts were 0.33 ranks apart overall, 0.42 in the opening, 0.37 in the middle game"
+    }
+   }
+  },
+  "MS5-S-0QW": {
+   "grades": "endgame",
+   "file": "hp.bin",
+   "read_as_a_grade_by": "end.json: each level's average endgame over the model's own training games, made to rise",
+   "purpose": "A self-learning scale: the level of every side is learned from its moves. No rank and no result is read; both losses are read from the situation alone, the points counting half",
+   "code": [
+    "src/rank_hp.c",
+    "src/phases.h"
+   ],
+   "settings": {
+    "passes": 14,
+    "starts": "the model from seed 1, a second from seed 2",
+    "built": "gcc -O2 -ffp-contract=off -std=gnu17 -static (the Makefile of GoRanks: the same numbers on every machine)"
+   },
+   "env": {
+    "MS4_RANKING": "lost"
+   },
+   "train": [
+    [
+     "bin/rank_hp",
+     "train",
+     "{OUT}",
+     "{MOVES}",
+     "{STRIDE}",
+     "{SIDES}",
+     "{PLAYERS}",
+     "14"
+    ]
+   ],
+   "grade": [
+    "bin/rank_hp",
+    "grade",
+    "{MODEL}",
+    "{MOVES}",
+    "{STRIDE}",
+    "{CSV}"
+   ],
+   "rules": {
+    "quality": {
+     "rule": "A grade says how well that game was played. No verdict from rank separation, the winner, Zhangqi or another model: there is no standard rating to compare with",
+     "checked": "by hand"
+    },
+    "ranks-unread": {
+     "rule": "Declared ranks and results are never read in the training",
+     "checked": "by a test at every training"
+    },
+    "names": {
+     "rule": "Server, players and file name never move a grade",
+     "checked": "by a test at every training"
+    },
+    "pair-points": {
+     "rule": "A mistake needs both: points lost and win rate lost. Points lost alone are no mistake; they count lightly, in the average points lost",
+     "checked": "by a test at every training"
+    },
+    "wr-cost": {
+     "rule": "Win rate lost is what a move cost: every move's win rate loss counts by its size, with or without points lost. Points lost count on top, lightly where the win rate did not move (pair-points). Win rate outweighs points overall (winrate-first). A mistake as a counted event still needs both",
+     "checked": "by a test at every training"
+    },
+    "winrate-first": {
+     "rule": "Win rate outweighs points. The size of a mistake is the win rate lost; the average points lost have half the share of the average win rate lost",
+     "checked": "by a test at every training"
+    },
+    "fewer-mistakes": {
+     "rule": "Taking a mistake away never lowers a grade",
+     "checked": "by a test at every training"
+    },
+    "repeats": {
+     "rule": "The same mistake made again counts once, as Zhangqi counts it: a blunder (a move that is not KataGo's best and loses over 10 points or over 30 % win rate) made again on the player's very next move, with exactly the same best point, is not counted; a run of them is one mistake",
+     "checked": "by hand: in the per-move table the model is trained on and grades from"
+    },
+    "profiles-one": {
+     "rule": "The 17 human profiles count as one parameter",
+     "checked": "by hand"
+    },
+    "phases": {
+     "rule": "Opening 1-60, middle game 61-150, endgame 151 on when the game has 170 moves or more (20 endgame moves, 10 a player). A game that ends before move 170 has no endgame: its moves past 150 are middle game, and the opening is longer by half their number. A phase is graded from 20 of the player's moves, the endgame from 10",
+     "checked": "by hand: every move of the table is in the phase the rule gives for its game's length, counted by a second program"
+    },
+    "curve": {
+     "rule": "The phases are weighted by the length of the game",
+     "checked": "by hand"
+    },
+    "games": {
+     "rule": "Even games of 100 moves or more, each game once",
+     "checked": "by a test at every training"
+    },
+    "steady": {
+     "rule": "Training the same model again gives nearly the same grades (a model against itself, never against another model)",
+     "checked": "by a test at every training"
+    }
+   }
+  }
+ },
+ "frozen": "2026-12-24"
+}

@@ -15,13 +15,13 @@ cp tests/sample/game.sgf tests/sample/raw.jsonl.gz "$W/" || exit 1   # the progr
 
 fail() {
     echo "FAILED: $1" >&2
-    for l in "$W"/*.log "$W"/review/*.log "$W"/cb1/*.log "$W"/rc5/*.log "$W"/one/out/*.log; do
+    for l in "$W"/*.log "$W"/review/*.log "$W"/cb2/*.log "$W"/rc5/*.log "$W"/one/out/*.log; do
         [ -s "$l" ] && { echo "--- $l" >&2; tail -n 12 "$l" >&2; }
     done
     exit 1
 }
 "$BIN/game_review$EXE" "$W/review" "$W/game.sgf" --visits 1000 --raw "$W/raw.jsonl.gz" > "$W/game_review.log" 2>&1 || fail game_review
-"$BIN/cb1-j-000$EXE" --work "$W/cb1" "$W/raw.jsonl.gz" > "$W/cb1-j-000.csv" 2> "$W/cb1-j-000.log" || fail cb1-j-000
+"$BIN/cb2-j-000$EXE" --work "$W/cb2" "$W/raw.jsonl.gz" > "$W/cb2-j-000.csv" 2> "$W/cb2-j-000.log" || fail cb2-j-000
 "$BIN/rc5-s-0qw$EXE" --work "$W/rc5" "$W/raw.jsonl.gz" > "$W/rc5-s-0qw.csv" 2> "$W/rc5-s-0qw.log" || fail rc5-s-0qw
 cp "$W/rc5/places.csv" "$W/rc5-s-0qw-places.csv" || fail "no places.csv"
 # the one command, on a second copy of the analysis: every model's grades in one file
@@ -32,11 +32,11 @@ cp "$W/review/review.json" "$W/review.json" || fail "no review.json"
 cp "$W/review/grades.csv" "$W/ms7-s-0qp.csv" || fail "no grades.csv"
 
 if [ "${2:-}" = "--expect" ]; then
-    cp "$W/review.json" "$W/ms7-s-0qp.csv" "$W/cb1-j-000.csv" "$W/rc5-s-0qw.csv" "$W/rc5-s-0qw-places.csv" "$W/grades.csv" tests/sample/
+    cp "$W/review.json" "$W/ms7-s-0qp.csv" "$W/cb2-j-000.csv" "$W/rc5-s-0qw.csv" "$W/rc5-s-0qw-places.csv" "$W/grades.csv" tests/sample/
     echo "tests/sample: answers written"; exit 0
 fi
 failed=0
-for f in rc5-s-0qw-places.csv rc5-s-0qw.csv ms7-s-0qp.csv cb1-j-000.csv grades.csv review.json; do
+for f in rc5-s-0qw-places.csv rc5-s-0qw.csv ms7-s-0qp.csv cb2-j-000.csv grades.csv review.json; do
     if cmp -s "$W/$f" "tests/sample/$f"; then echo "same: $f"; continue; fi
     failed=1
     echo "DIFFERENT: $f (saved: $(wc -c < "tests/sample/$f") bytes, this machine: $(wc -c < "$W/$f") bytes)" >&2

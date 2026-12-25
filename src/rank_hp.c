@@ -1,8 +1,17 @@
-/* rank_wr: the trial model MS4-WR. A copy of MS4-M-0QP's rank_ms4.c (models/MS4-M-0QP/rank_ms4.c, unchanged there) with ONE change:
- * the win rate is read first. In MS4 the points lost are read first and the win rate lost is read knowing them, so the win rate only adds what the
- * points left over. Here the win rate lost is read from the situation alone, and the points lost are read knowing the win rate lost: what a move cost
- * is its win rate, and the points count on top by what they still tell. Points given up while the win rate did not move (play that can afford it)
- * are their own case, learned apart from points lost in a move that also cost win rate. Everything else is MS4's, described below.
+/* rank_hp: the self-learning scale MS5-S-0QW (the endgame of CB2-J-000), and MS4-S-0QW's program before it.
+ * This copy differs from the program MS4-S-0QW and MS5-M-0QW were trained with in two places, both from src/phases.h:
+ *   - a phase is graded from 20 of the side's moves, the endgame from 10 (it was 20 everywhere);
+ *   - the overall's length curve has no endgame under 170 moves and a row at 170 (it began at 190).
+ * The phase of every move is read from the per-move table (rank_phases marks it by the game's length).
+ * Below: the description of the program as it was.
+ *
+ * rank_hp: the trial model HalfPoints. A copy of the trial NeitherFirst's rank_nf.c (private/src/rank_nf.c, unchanged there) with ONE change:
+ * what the points lost tell of the level counts half as much as what the win rate lost tells (the rule: points : win rate = 0.5 : 1). The likelihood of the
+ * points step enters at half weight, in the grading and in the learning alike. Below: NeitherFirst's description, then MS4's.
+ *
+ * rank_nf: the trial model NeitherFirst. A copy of MS4-M-0QP's rank_ms4.c (models/MS4-M-0QP/rank_ms4.c, unchanged there) with ONE change:
+ * neither loss is read first. In MS4 the points lost are read first and the win rate lost is read knowing them. Here both are read from the situation
+ * alone, side by side, so the order gives neither an advantage; KataGo's ranking still knows both. Everything else is MS4's, described below.
  *
  * rank_ms4: MS4, the scale with a reasoning part (docs/NAMING.md). No rank, result, server or player is read here.
  *
@@ -39,7 +48,8 @@ typedef double f64; typedef float f32; typedef int32_t i32; typedef int64_t i64;
 #define KN 9
 #define PR 17
 #define NZ 101
-#define MINMV 20
+#include "phases.h"
+#define MINMV(h) PHASE_MIN_MOVES[h]   /* 20, 20, 10 */
 static const i32 OF[NM + 1] = {0, 4, 9, 13};
 static bool only_lost;   /* MS4_RANKING=lost */
 #define READ(m, w) ((w) < 2 || !only_lost || (m)->o[0] || (m)->o[1])
@@ -50,7 +60,7 @@ typedef struct { char magic[8]; f64 p[NP], mc[C], sc[C], info[3]; i32 sees; } Mo
 typedef struct { f32 c[C], pr[PR]; uint8_t o[NM]; f32 lead; uint8_t ph, human; } Mv;
 typedef struct { char *file, color; i32 start[3], n[3], len, fold; bool in; i32 other; } Side;
 static Mv *mv; static Side *sd; static i32 ns;
-static void die(const char *a, const char *b) { fprintf(stderr, "rank_wr: %s %s\n", a, b ? b : ""); exit(1); }
+static void die(const char *a, const char *b) { fprintf(stderr, "rank_hp: %s %s\n", a, b ? b : ""); exit(1); }
 static void *xm(size_t n) { void *p = calloc(1, n ? n : 1); if (!p) die("out of memory", NULL); return p; }
 static f64 softp(f64 a) { return a > 30 ? a : log1p(exp(a)); }
 static f64 sig(f64 a) { return 1 / (1 + exp(-a)); }
@@ -115,7 +125,7 @@ static void curves(const f64 *p, Cur *q) {
 typedef struct { f64 x[NM][CI], h[NM][H], a[NM][2 * KO]; } Sit;   /* a step's log odds of going no further: a + softplus(b) G(z) */
 static void situation(const f64 *p, const Mv *m, Sit *t, bool sees) {
     for (i32 w = 0; w < NM; w++) { const f64 *P = p + w * NET; f64 *x = t->x[w]; memset(x, 0, CI * sizeof *x); for (i32 i = 0; i < C; i++) x[i] = sees || !LEADS(i) ? m->c[i] : 0;
-        if (w > 1) x[C + m->o[0]] = 1; if (w != 1) x[C + 5 + m->o[1]] = 1;   /* the win rate (step 1) sees neither; the points (step 0) see the win rate */
+        if (w > 1) { x[C + m->o[0]] = 1; x[C + 5 + m->o[1]] = 1; }   /* the points (step 0) and the win rate (step 1) see neither */
         for (i32 j = 0; j < H; j++) { f64 a = P[B1 + j]; for (i32 i = 0; i < CI; i++) a += P[W1 + j * CI + i] * x[i]; t->h[w][j] = tanh(a); }
         for (i32 j = 0; j < 2 * (OF[w + 1] - OF[w]); j++) { f64 a = P[B2 + j]; for (i32 i = 0; i < H; i++) a += P[W2 + j * H + i] * t->h[w][i]; t->a[w][j] = a; } }
 }
@@ -132,7 +142,9 @@ static void levels(const f64 *p, const Cur *q, const Mv *m, i32 n, i32 which, bo
     for (i32 x = 0; x < n; x++) {
         if (which && (x & 1) != which - 1) continue;
         Sit one, *t = keep ? &keep[x] : &one; situation(p, &m[x], t, sees); for (i32 i = 0; i < NZ; i++) mul[i] = 1;
-        for (i32 w = 0; w < NM; w++) if (READ(&m[x], w)) for (i32 i = 0; i < OF[w + 1] - OF[w] && i <= m[x].o[w]; i++) times(mul, q->Gt[OF[w] + i], (f32)STOP(t, w, i), (f32)SLOPE(t, w, i), i == m[x].o[w] ? 1 : -1);
+        f32 mp[NZ]; for (i32 i = 0; i < NZ; i++) mp[i] = 1;
+        for (i32 w = 0; w < NM; w++) if (READ(&m[x], w)) for (i32 i = 0; i < OF[w + 1] - OF[w] && i <= m[x].o[w]; i++) times(w ? mul : mp, q->Gt[OF[w] + i], (f32)STOP(t, w, i), (f32)SLOPE(t, w, i), i == m[x].o[w] ? 1 : -1);
+        for (i32 i = 0; i < NZ; i++) mul[i] *= __builtin_sqrtf(mp[i]);   /* the points: half weight */
         if (m[x].human) { const f32 *P = m[x].pr; for (i32 i = 0; i < NZ; i++) mul[i] *= (f32)((1 - q->uf[i]) * P[q->ul[i]] + q->uf[i] * P[q->ul[i] + 1]); }
         for (i32 i = 0; i < NZ; i++) ll[i] += log(mul[i] + 1e-37f);
     }
@@ -141,8 +153,8 @@ static f64 lse(const f64 *a, f64 prior) { f64 m = -INFINITY, s = 0; for (i32 i =
 static f64 mean_of(const f64 *a, f64 prior, f64 *sdv) { f64 t = lse(a, prior), m = 0, v = 0; for (i32 i = 0; i < NZ; i++) m += zat(i) * exp(a[i] - 0.5 * prior * zat(i) * zat(i) - t); if (sdv) { for (i32 i = 0; i < NZ; i++) v += (zat(i) - m) * (zat(i) - m) * exp(a[i] - 0.5 * prior * zat(i) * zat(i) - t); *sdv = sqrt(v); } return m; }
 /* how much one move can tell of the level around the middle of the scale (a step's chance of being reached x p (1 - p) x its slope^2), from its situation alone, never from what was played; each: per measure */
 static f64 tells(const f64 *p, const Cur *q, const Mv *m, bool sees, f64 *each) { f64 s = 0, lost = 1; Sit T, Z, *t = &T; Mv c = *m; c.o[0] = c.o[1] = 1; situation(p, &c, t, sees);
-    if (only_lost) { c.o[1] = 0; situation(p, &c, &Z, sees); lost = 1 - sig(STOP(&Z, 0, 0) + SLOPE(&Z, 0, 0) * q->G[50][0]) * sig(STOP(t, 1, 0) + SLOPE(t, 1, 0) * q->G[50][4]); }   /* the chance that the ranking is read at all */
-    for (i32 w = 0; w < NM; w++) { f64 reach = 1, e = 0; for (i32 i = 0; i < OF[w + 1] - OF[w]; i++) { i32 y = OF[w] + i; f64 b = SLOPE(t, w, i), P = sig(STOP(t, w, i) + b * q->G[50][y]), g = b * (q->G[60][y] - q->G[40][y]) / 2; e += reach * P * (1 - P) * g * g; reach *= 1 - P; } if (w == 2) e *= lost; if (each) each[w] = e; s += e; }
+    if (only_lost) { (void)Z; lost = 1 - sig(STOP(t, 0, 0) + SLOPE(t, 0, 0) * q->G[50][0]) * sig(STOP(t, 1, 0) + SLOPE(t, 1, 0) * q->G[50][4]); }   /* the chance that the ranking is read at all */
+    for (i32 w = 0; w < NM; w++) { f64 reach = 1, e = 0; for (i32 i = 0; i < OF[w + 1] - OF[w]; i++) { i32 y = OF[w] + i; f64 b = SLOPE(t, w, i), P = sig(STOP(t, w, i) + b * q->G[50][y]), g = b * (q->G[60][y] - q->G[40][y]) / 2; e += reach * P * (1 - P) * g * g; reach *= 1 - P; } if (w == 2) e *= lost; if (w == 0) e *= 0.5; if (each) each[w] = e; s += e; }
     return s; }
 /* the moves' gradient at one level (grid point z) */
 static void learn(const f64 *p, const Cur *q, const Mv *m, i32 n, const Sit *T, i32 z, bool sees, f64 *g) {
@@ -150,7 +162,7 @@ static void learn(const f64 *p, const Cur *q, const Mv *m, i32 n, const Sit *T, 
     for (i32 x = 0; x < n; x++) {
         const Sit *t = &T[x];
         for (i32 w = 0; w < NM; w++) if (READ(&m[x], w)) { const f64 *P = p + w * NET; f64 *D = g + w * NET, gh[H] = {0}; i32 top = 0;
-            for (i32 i = 0; i < OF[w + 1] - OF[w] && i <= m[x].o[w]; i++, top++) { i32 y = OF[w] + i; f64 b = SLOPE(t, w, i), d = sig(STOP(t, w, i) + b * G[y]) - (i == m[x].o[w]), e[2] = {d, d * G[y] * sig(t->a[w][2 * i + 1])}; gG[y] += d * b;
+            for (i32 i = 0; i < OF[w + 1] - OF[w] && i <= m[x].o[w]; i++, top++) { i32 y = OF[w] + i; f64 b = SLOPE(t, w, i), d = (w ? 1.0 : 0.5) * (sig(STOP(t, w, i) + b * G[y]) - (i == m[x].o[w])), e[2] = {d, d * G[y] * sig(t->a[w][2 * i + 1])}; gG[y] += d * b;
                 for (i32 c = 0; c < 2; c++) { D[B2 + 2 * i + c] += e[c]; for (i32 j = 0; j < H; j++) { D[W2 + (2 * i + c) * H + j] += e[c] * t->h[w][j]; gh[j] += e[c] * P[W2 + (2 * i + c) * H + j]; } } }
             if (top) for (i32 j = 0; j < H; j++) { f64 d = gh[j] * (1 - t->h[w][j] * t->h[w][j]); D[B1 + j] += d; for (i32 i = 0; i < CI; i++) D[W1 + j * CI + i] += d * t->x[w][i]; } }
         if (m[x].human) { f64 lo = m[x].pr[q->ul[z]], hi = m[x].pr[q->ul[z] + 1]; gu -= (hi - lo) / ((1 - q->uf[z]) * lo + q->uf[z] * hi); }
@@ -159,7 +171,7 @@ static void learn(const f64 *p, const Cur *q, const Mv *m, i32 n, const Sit *T, 
     for (i32 k = 0; k < KN; k++) { f64 th = tanh(zat(z) - (k - 4)); g[QU + 1 + k] += du * th * sig(p[QU + 1 + k]); for (i32 j = 0; j < Y; j++) g[QG + j * KN + k] += gG[j] * th * sig(p[QG + j * KN + k]); }
 }
 /* plain double precision, one level: for the gradient check only */
-static f64 one_level(const f64 *p, const Cur *q, const Mv *m, i32 n, i32 z) { f64 s = 0; Sit t; for (i32 x = 0; x < n; x++) { situation(p, &m[x], &t, true); for (i32 w = 0; w < NM; w++) if (READ(&m[x], w)) for (i32 i = 0; i < OF[w + 1] - OF[w] && i <= m[x].o[w]; i++) { f64 l = STOP(&t, w, i) + SLOPE(&t, w, i) * q->G[z][OF[w] + i]; s += log(sig(i == m[x].o[w] ? l : -l)); }
+static f64 one_level(const f64 *p, const Cur *q, const Mv *m, i32 n, i32 z) { f64 s = 0; Sit t; for (i32 x = 0; x < n; x++) { situation(p, &m[x], &t, true); for (i32 w = 0; w < NM; w++) if (READ(&m[x], w)) for (i32 i = 0; i < OF[w + 1] - OF[w] && i <= m[x].o[w]; i++) { f64 l = STOP(&t, w, i) + SLOPE(&t, w, i) * q->G[z][OF[w] + i]; s += (w ? 1.0 : 0.5) * log(sig(i == m[x].o[w] ? l : -l)); }
     if (m[x].human) s += log((1 - q->uf[z]) * m[x].pr[q->ul[z]] + q->uf[z] * m[x].pr[q->ul[z] + 1]); } return s; }
 static void check(void) {   /* the hand-written gradient against finite differences */
     u64 s = 99; f64 p[NP], g[NP] = {0}, ll[NZ], worst = 0; for (i32 j = 0; j < NP; j++) p[j] = 0.4 * (2 * unit(&s) - 1);
@@ -189,30 +201,30 @@ static void *train(void *arg) {
         fprintf(stderr, "[%s] pass %d of %d: %d games, log likelihood a move %.4f\n", J->name, e + 1, J->passes, n, sum / (f64)cnt);
     }
     curves(p, &q); f64 in[3] = {0}; i64 c[3] = {0}; for (i32 k = 0; k < ns; k++) if (sd[k].in) for (i32 h = 0; h < 3; h++) for (i32 x = 0; x < sd[k].n[h]; x++) { in[h] += tells(p, &q, &mv[sd[k].start[h] + x], J->sees, NULL); c[h]++; }
-    for (i32 h = 0; h < 3; h++) J->M.info[h] = in[h] / (f64)c[h]; memcpy(J->M.magic, "MS4-W", 6); J->M.sees = J->sees + 2 * only_lost; free(T); free(L); return NULL;
+    for (i32 h = 0; h < 3; h++) J->M.info[h] = in[h] / (f64)c[h]; memcpy(J->M.magic, "MS4-H", 6); J->M.sees = J->sees + 2 * only_lost; free(T); free(L); return NULL;
 }
 /* held-out games: one half of a phase's moves places the side, the other half is predicted; the gain over knowing nothing of the side, and how well the halves agree */
 static void test(const Job *J) {
     const f64 *p = J->M.p; Cur q; curves(p, &q); static const char *const N[5] = {"opening", "middle", "endgame", "endgame, 10+ points all along", "endgame, close (under 10) all along"};
     for (i32 w = 0; w < 5; w++) { i32 h = w > 2 ? 2 : w, c = 0; f64 gain = 0, raw = 0, sx = 0, sy = 0, xx = 0, yy = 0, xy = 0; i64 m = 0;
-        for (i32 k = 0; k < ns; k++) { const Side *S = &sd[k]; if (!S->in || S->fold != J->hold || S->n[h] < MINMV) continue; const Mv *M = &mv[S->start[h]];
+        for (i32 k = 0; k < ns; k++) { const Side *S = &sd[k]; if (!S->in || S->fold != J->hold || S->n[h] < MINMV(h)) continue; const Mv *M = &mv[S->start[h]];
             if (w > 2) { i32 d = 0; for (i32 x = 0; x < S->n[h]; x++) d += fabsf(M[x].lead) >= 10; if (w == 3 ? d < S->n[h] : d > 0) continue; }
             f64 a[NZ], b[NZ], t[NZ]; levels(p, &q, M, S->n[h], 1, J->sees, NULL, a); levels(p, &q, M, S->n[h], 2, J->sees, NULL, b); for (i32 i = 0; i < NZ; i++) t[i] = a[i] + b[i];
             f64 n0[NZ] = {0}, P0 = lse(n0, 1), all = lse(t, 1), A = lse(a, 1), B = lse(b, 1); gain += all - A - B + P0; raw += (all - A) + (all - B); m += S->n[h];
             f64 x = mean_of(a, 1, NULL), y = mean_of(b, 1, NULL); sx += x; sy += y; xx += x * x; yy += y * y; xy += x * y; c++; }
         f64 r = (xy / c - sx * sy / c / c) / sqrt((xx / c - sx * sx / c / c) * (yy / c - sy * sy / c / c)); printf("[%s] held out, %-36s %5d sides | the other half, log likelihood a move %.4f | gain from knowing the level, a side %.3f | halves agree %.3f\n", J->name, N[w], c, raw / (f64)m, gain / c, r); }
 }
-static const f64 CV[7][4] = {{102, .48, .52, 0}, {137, .30, .70, 0}, {189, .30, .70, 0}, {190, 60 / 190., 90 / 190., 40 / 190.}, {215, 60 / 215., 90 / 215., 65 / 215.}, {245, .23, .44, .33}, {295, .18, .55, .27}};
-static void share(i32 len, bool end, f64 *w) { i32 a = end ? 3 : 0, b = end ? 6 : 2, i = a; while (i < b && len > CV[i + 1][0]) i++; f64 u = i >= b || len <= CV[i][0] ? 0 : (len - CV[i][0]) / (CV[i + 1][0] - CV[i][0]); for (i32 h = 0; h < 3; h++) w[h] = CV[i][h + 1] + (u > 0 ? u * (CV[i + 1][h + 1] - CV[i][h + 1]) : 0); }
+static const f64 CV[8][4] = {{102, .48, .52, 0}, {137, .30, .70, 0}, {169, .30, .70, 0}, {170, 60 / 170., 90 / 170., 20 / 170.}, {190, 60 / 190., 90 / 190., 40 / 190.}, {215, 60 / 215., 90 / 215., 65 / 215.}, {245, .23, .44, .33}, {295, .18, .55, .27}};
+static void share(i32 len, bool end, f64 *w) { i32 a = end ? 3 : 0, b = end ? 7 : 2, i = a; while (i < b && len > CV[i + 1][0]) i++; f64 u = i >= b || len <= CV[i][0] ? 0 : (len - CV[i][0]) / (CV[i + 1][0] - CV[i][0]); for (i32 h = 0; h < 3; h++) w[h] = CV[i][h + 1] + (u > 0 ? u * (CV[i + 1][h + 1] - CV[i][h + 1]) : 0); }
 /* prior: at grading the pull to the middle is a tenth of the training's, so that a phase that says little is not read as an average one */
 static void grade(const Model *M, const char *out, const char *inf) {
     const f64 *p = M->p; Cur q; curves(p, &q); FILE *f = fopen(out, "wb"), *g = inf ? fopen(inf, "wb") : NULL; if (!f || (inf && !g)) die("cannot write", out);
     fputs("file,color,overall,opening,middle,end\n", f); if (g) fputs("file,color,share_opening,share_middle,share_end,trust_opening,trust_middle,trust_end,sd_opening,sd_middle,sd_end\n", g); Sit *T = xm(1000 * sizeof *T);
-    for (i32 k = 0; k < ns; k++) { const Side *S = &sd[k]; if (!S->file || !(S->n[0] + S->n[1] + S->n[2])) continue; f64 w[3], z[3], sdv[3], tr[3], o = 0, t = 0; share(S->len, S->n[2] >= MINMV, w);
-        for (i32 h = 0; h < 3; h++) { z[h] = sdv[h] = tr[h] = NAN; if (S->n[h] < MINMV || S->n[h] > 1000) { w[h] = 0; continue; }
+    for (i32 k = 0; k < ns; k++) { const Side *S = &sd[k]; if (!S->file || !(S->n[0] + S->n[1] + S->n[2])) continue; f64 w[3], z[3], sdv[3], tr[3], o = 0, t = 0; share(S->len, S->n[2] >= MINMV(2), w);
+        for (i32 h = 0; h < 3; h++) { z[h] = sdv[h] = tr[h] = NAN; if (S->n[h] < MINMV(h) || S->n[h] > 1000) { w[h] = 0; continue; }
             f64 ll[NZ], s = 0; levels(p, &q, &mv[S->start[h]], S->n[h], 0, M->sees & 1, T, ll); z[h] = mean_of(ll, 0.1, &sdv[h]); for (i32 x = 0; x < S->n[h]; x++) s += tells(p, &q, &mv[S->start[h] + x], M->sees & 1, NULL); tr[h] = s / S->n[h] / M->info[h]; w[h] *= tr[h]; o += w[h] * z[h]; t += w[h]; }
-        fprintf(f, "%s,%c,", S->file, S->color); if (S->n[0] >= MINMV && S->n[1] >= MINMV) fprintf(f, "%.4f", o / t);
-        for (i32 h = 0; h < 3; h++) { fputc(',', f); if (S->n[h] >= MINMV) fprintf(f, "%.4f", z[h]); } fputc('\n', f);
+        fprintf(f, "%s,%c,", S->file, S->color); if (S->n[0] >= MINMV(0) && S->n[1] >= MINMV(1)) fprintf(f, "%.4f", o / t);
+        for (i32 h = 0; h < 3; h++) { fputc(',', f); if (S->n[h] >= MINMV(h)) fprintf(f, "%.4f", z[h]); } fputc('\n', f);
         if (g) { fprintf(g, "%s,%c", S->file, S->color); for (i32 h = 0; h < 3; h++) fprintf(g, ",%.3f", w[h] / t); for (i32 h = 0; h < 3; h++) fprintf(g, ",%.3f", tr[h]); for (i32 h = 0; h < 3; h++) fprintf(g, ",%.3f", sdv[h]); fputc('\n', g); } }
     fclose(f); if (g) fclose(g); free(T);
 }
@@ -229,7 +241,7 @@ static void explain(const Model *M, const char *out) { const f64 *p = M->p; Cur 
             for (i32 z = 30; z <= 90; z += 2) { f64 s = 0; if (w < 3) { if (READ(m, w)) for (i32 i = 0; i < OF[w + 1] - OF[w] && i <= m->o[w]; i++) { f64 l = STOP(&t, w, i) + SLOPE(&t, w, i) * q.G[z][OF[w] + i]; s += log(sig(i == m->o[w] ? l : -l)); } } else if (m->human) s = log((1 - q.uf[z]) * m->pr[q.ul[z]] + q.uf[z] * m->pr[q.ul[z] + 1]); fprintf(f, ",%.4f", s); } fputc('\n', f); } }
     fclose(f); }
 int main(int c, char **v) {
-    if (c >= 6 && !strcmp(v[1], "grade")) { static Model M; FILE *f = fopen(v[2], "rb"); if (!f || fread(&M, sizeof M, 1, f) != 1 || strcmp(M.magic, "MS4-W")) die("not an MS4 model", v[2]); fclose(f); only_lost = M.sees & 2; load(v[3], atoi(v[4])); standardise(&M, false); grade(&M, v[5], c > 6 ? v[6] : NULL); if (c > 7) explain(&M, v[7]); return 0; }
+    if (c >= 6 && !strcmp(v[1], "grade")) { static Model M; FILE *f = fopen(v[2], "rb"); if (!f || fread(&M, sizeof M, 1, f) != 1 || strcmp(M.magic, "MS4-H")) die("not an MS4 model", v[2]); fclose(f); only_lost = M.sees & 2; load(v[3], atoi(v[4])); standardise(&M, false); grade(&M, v[5], c > 6 ? v[6] : NULL); if (c > 7) explain(&M, v[7]); return 0; }
     if (c < 7 || strcmp(v[1], "train")) die("usage: train OUTDIR MOVES STRIDE LABELS FOLDS [passes] | grade MODEL MOVES STRIDE OUT [INFO]", NULL);
     only_lost = getenv("MS4_RANKING") && !strcmp(getenv("MS4_RANKING"), "lost"); load(v[3], atoi(v[4])); char line[4096], path[4096];
     i32 hs = 1; while (hs < ns * 4) hs *= 2; i32 *h = xm((size_t)hs * 4); memset(h, -1, (size_t)hs * 4);

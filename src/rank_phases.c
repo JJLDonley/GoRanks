@@ -1,12 +1,13 @@
 /* rank_phases: the per-move table with every move's phase marked by the length of its game (src/phases.h).
  *
- *   rank_phases OUT.f32 MOVES.f32 STRIDE
+ *   rank_phases OUT.f32 MOVES.f32 STRIDE [--lengths OUT.csv]
  *
  * MOVES.f32 is rank_moves' dump (docs/FORMATS.md, "Per-move dump"; MOVES.f32.players.csv beside it), which marks the
  * phases by the move number alone: 1-60, 61-150, 151 on. OUT.f32 is the same table with the second value of each row,
  * the phase, set again: a game that ends before move 170 has no endgame, its moves past 150 are middle game and its
  * opening is longer by half their number. OUT.f32.players.csv is a copy of the players file.
- * A game's length is its last move in the table, by either side.
+ * A game's length is its last move in the table, by either side. --lengths writes every game's (file,length): what the
+ * programs that read the analysis take the length from under GORANK_PHASES=length (src/phase_rule.h).
  * Build: make */
 #include <math.h>
 #include <stdio.h>
@@ -23,7 +24,9 @@ static int by_file(const void *a, const void *b) { return strcmp(FILE_OF[*(const
 static int move_of(const float *row) { return (int)floor((double)row[12] * 300 + 0.5) + 1; }
 
 int main(int argc, char **argv) {
-    if (argc != 4) { fputs("usage: rank_phases OUT.f32 MOVES.f32 STRIDE\n", stderr); return 2; }
+    const char *lengths_path = NULL;
+    if (argc == 6 && !strcmp(argv[4], "--lengths")) { lengths_path = argv[5]; argc = 4; }
+    if (argc != 4) { fputs("usage: rank_phases OUT.f32 MOVES.f32 STRIDE [--lengths OUT.csv]\n", stderr); return 2; }
     const char *out_path = argv[1], *moves = argv[2];
     int stride = atoi(argv[3]);
     if (stride < 13) die("the per-move table has too few values a move:", argv[3]);
@@ -74,13 +77,19 @@ int main(int argc, char **argv) {
     for (int i = 0; i < N_SIDES; i++) if (FILE_OF[i]) order[sides++] = i;
     qsort(order, (size_t)sides, sizeof *order, by_file);
     long games = 0, without_end = 0;
+    FILE *lf = lengths_path ? fopen(lengths_path, "wb") : NULL;
+    if (lengths_path && !lf) die("cannot write", lengths_path);
+    if (lf) fputs("file,length\n", lf);
     for (int a = 0; a < sides;) {
         int b = a, length = 0;
         while (b < sides && !strcmp(FILE_OF[order[b]], FILE_OF[order[a]])) { if (LENGTH[order[b]] > length) length = LENGTH[order[b]]; b++; }
+        if (lf) fprintf(lf, "%s,%d\n", FILE_OF[order[a]], length);
         games++;
         if (length > MIDDLE_END && length < ENDGAME_FROM_LENGTH) without_end++;
         for (; a < b; a++) LENGTH[order[a]] = length;
     }
+
+    if (lf && fclose(lf)) die("cannot write", lengths_path);
 
     /* the table again, the phase set */
     snprintf(path, sizeof path, "%s.part", out_path);

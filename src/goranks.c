@@ -19,7 +19,7 @@ static const char USAGE[] = "usage: goranks GAME.sgf [--out DIR] [--visits 1000]
                             "                        [--human-model NETWORK] [--config ANALYSIS.cfg]\n"
                             "       goranks --raw RAW.jsonl.gz [--out DIR]\n";
 /* the models, in the order they are printed: the base scale first */
-static const struct { const char *name, *grader; } MODELS[] = {{"RC5-S-0QW", "rc5-s-0qw"}, {"MS7-S-0QP", "ms7-s-0qp"}, {"CB1-J-000", "cb1-j-000"}};
+static const struct { const char *name, *grader; } MODELS[] = {{"RC5-S-0QW", "rc5-s-0qw"}, {"MS7-S-0QP", "ms7-s-0qp"}, {"CB2-J-000", "cb2-j-000"}};
 enum { N_MODELS = sizeof MODELS / sizeof *MODELS, MAX_SIDES = 64 };
 
 /* ---- the analysis and the review: game_review, its steps shown as they start ---- */

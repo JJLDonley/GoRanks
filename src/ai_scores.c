@@ -24,6 +24,7 @@
 
 #include "yyjson.h"
 #include "rawin.h"
+#include "phase_rule.h"
 
 typedef int32_t i32;
 typedef int64_t i64;
@@ -1436,7 +1437,7 @@ static void score_player(Game *g, i32 color) {
         buf_csv(r, declared_text); comma(r);
         buf_csv_n(r, date, date_bytes); comma(r);
         buf_int(r, t + 1); comma(r);
-        buf_puts(r, t + 1 <= 60 ? "opening" : t + 1 <= 150 ? "middle" : "end"); comma(r);
+        { static const char *const PHASE_TEXT[3] = {"opening", "middle", "end"}; buf_puts(r, PHASE_TEXT[phase_rule(t + 1, phase_game_moves(g->file, strlen(g->file), g->n_moves))]); } comma(r);
         buf_csv(r, mv->gtp); comma(r);
         buf_csv(r, best_name); comma(r);
         buf_int(r, played); comma(r);

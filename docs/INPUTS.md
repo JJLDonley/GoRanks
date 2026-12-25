@@ -1,7 +1,7 @@
 # The inputs of the models
 
 Everything a model is given, down to the column. Read from the source: `src/rank_moves.c` writes the table,
-`src/rank_curves.c`, `src/rank_stretch.c`, `src/rank_mm.c` and `src/rank_wr.c` read it.
+`src/rank_curves.c`, `src/rank_stretch.c`, `src/rank_mmg.c` and `src/rank_hp.c` read it.
 
 ## What goes in at the start
 
@@ -24,7 +24,7 @@ is given. The rank still moves no grade; the game is not read at all.
 A model sees a game only as this table: one row a move, 45 numbers (docs/FORMATS.md, "Per-move dump"). Which model
 reads which number:
 
-| # | number | RC5-S-0QW | MS7-S-0QP | CB1 opening, middle (MC2-C-040) | CB1 endgame (MS4-M-0QW) |
+| # | number | RC5-S-0QW | MS7-S-0QP | CB2 opening, middle (MC2-S-041) | CB2 endgame (MS5-S-0QW) |
 |---|---|---|---|---|---|
 | | which side the move belongs to; the phase | yes | yes | yes | yes |
 | 0 | points lost | yes | yes | yes | yes |
@@ -50,10 +50,9 @@ reads which number:
 
 "Situation" means the number is used to say what kind of position the move was played in, not how good the move was.
 
-RC5-S-0QW reads the table with the phases marked by the length of the game (`src/rank_phases.c`) and without the
-moves that repeat a blunder (`src/rank_repeats_zq.c`). CB1's endgame reads it after an earlier, wider same-mistake
-rule (`src/rank_repeats.c`), which lowers or removes the losses of a mistake made again. Both rules read KataGo's
-search directly: the best point of each position, and for the earlier rule the candidates elsewhere on the board.
+RC5-S-0QW and both parts of CB2-J-000 read the table with the phases marked by the length of the game
+(`src/rank_phases.c`) and without the moves that repeat a blunder (`src/rank_repeats_zq.c`). The second rule reads
+KataGo's search directly: the best point of each position.
 
 ## RC5-S-0QW
 
@@ -98,9 +97,9 @@ or not considered; the size of the points lost (0.5 / 1.5 / 3 / 6 / 12); the siz
 share of the visits, the average place among KataGo's candidates, the 9d profile's view of the moves and how much more
 it likes them than the 20k profile does, and the share of the group in each phase.
 
-## CB1-J-000
+## CB2-J-000
 
-**Opening and middle game (MC2-C-040):**
+**Opening and middle game (MC2-S-041):**
 
 - every move's numbers 0 to 32 of the table, through a shared network, averaged per phase and over the game, each
   average also with learned weights per move;
@@ -110,10 +109,13 @@ it likes them than the 20k profile does, and the share of the group in each phas
   the biggest loss, the number of moves in each of five sizes of points lost and of five sizes of win rate lost;
 - the first seven of those measures again for each phase.
 
+The measures are taken from the scored tables, which count every move of the game, with the phases marked as in the
+per-move table.
+
 Left out on purpose: the result (number 33), and the key-moment measure, because its key moments are picked with the
 rank written in the game record.
 
-**Endgame (MS4-M-0QW):** for every move, the size of the points lost (0.5 / 1.5 / 3 / 6), the size of the win rate
+**Endgame (MS5-S-0QW):** for every move, the size of the points lost (0.5 / 1.5 / 3 / 6), the size of the win rate
 lost (1 / 3 / 6 / 12 / 24 %) and where KataGo ranks it (first, 2nd, 3rd to 5th, lower, not considered); the
 situation: the gap, the lead, the win rate, the move number, how obvious the position is, the best win rate so far,
 the phase; and the 17 human profiles as one reading.
@@ -124,5 +126,5 @@ the phase; and the 17 human profiles as one reading.
 |---|---|
 | RC5-S-0QW | only in `levels.csv`: the average game of each level, to read a place as a grade |
 | MS7-S-0QP | only in `bars.csv` and `stretch_bars.csv`: the median game, and the median run, of each level |
-| CB1 opening, middle | in the training: which of two games has the higher declared rank. Not as an input |
-| CB1 endgame | only in `end.json`: the average endgame of each level |
+| CB2 opening, middle | in the training: which of two games has the higher declared rank. Not as an input |
+| CB2 endgame | only in `end.json`: the average endgame of each level |

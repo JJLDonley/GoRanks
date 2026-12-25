@@ -1,4 +1,15 @@
-/* rank_mm: MM1, a merged model of per-move and per-game inputs, parallel to BL1. One network that reads both kinds of input and is trained once:
+/* rank_mmg: rank_mm.c (unchanged there) with ONE change, the move-grade network (GRMM_MOVEGRADE 1, set by rank_mg2.c): every move gets a grade of
+ * its own, from its encoding alone (16 -> 24 -> 12 -> 1). A group of moves is graded by the attention-weighted average of its moves' grades: the
+ * weight of a move is exp(attention score), normalised over the group. The whole game, each phase and any stretch of moves are that same sum over
+ * different moves. The overall head and the phase heads of rank_mm are not used (their weights stay in the file, unread), and no whole-game or
+ * per-phase measure is read: a grade comes from the moves alone. Training is rank_mm's comparison training (GRMM_RANKING 1), unchanged.
+ * Things that are not the model: --seed N starts the final model from another seed (0 as before); --grade also writes each side's own score per
+ * phase (z_overall .. z_end, 4 decimals; a phase needs 20+ moves, the overall the opening and the middle); a training may have as few as 4 sides (the
+ * contract's small trainings); --attention's rows end with the move's own grade (score), and --cal FILE.csv writes the score -> rank points
+ * (phase,score,rank), so that a stretch's grade can be read: sum(weight x score) / sum(weight) over its moves, then through the points.
+ * What follows describes the program it was copied from.
+ *
+ * rank_mm: MM1, a merged model of per-move and per-game inputs, parallel to BL1. One network that reads both kinds of input and is trained once:
  *   - every move of the player (src/rank_moves.c's RANK_MOVES_DUMP: 30 numbers per move, engine and the 17 HumanSL
  *     profiles) through a small encoder shared by all moves: 30 -> 32 -> 16, tanh
  *   - the encodings averaged per phase (opening 1-60, middle 61-150, end 151+) and over the whole game
@@ -61,6 +72,12 @@ typedef uint8_t u8;
 #ifndef GRMM_RANKING
 #define GRMM_RANKING 0
 #endif
+#ifndef GRMM_MOVEGRADE
+#define GRMM_MOVEGRADE 0
+#endif
+#if GRMM_MOVEGRADE && (GRMM_RANKING != 1 || !GRMM_ATTENTION)
+#error the move-grade network is comparison-trained and needs the attention score
+#endif
 #define CAL_MAX 64
 #define POOLS (1 + GRMM_ATTENTION)   /* the average, and the attention-weighted average */
 #ifndef DUMP_STRIDE
@@ -77,6 +94,8 @@ typedef uint8_t u8;
 #define PIN (E2 * POOLS + 1 + PHASE_MEASURES)
 #define PH1 24
 #define PH2 12
+#define MH1 24                /* the move head (GRMM_MOVEGRADE): a move's encoding -> MH1 -> MH2 -> its grade */
+#define MH2 12
 #define MIN_PHASE_MOVES 20
 #define QSCALE 1000.0         /* the stored move features: standardised x QSCALE, as int16 */
 
@@ -89,7 +108,8 @@ enum {
     P_W1 = 0, P_B1 = P_W1 + PH1 * PIN, P_W2 = P_B1 + PH1, P_B2 = P_W2 + PH2 * PH1, P_W3 = P_B2 + PH2, P_B3 = P_W3 + PH2,
     PHEAD_SIZE = P_B3 + 1,
     W_G = PHEAD + 3 * PHEAD_SIZE,   /* the learned scale: one weight per move signal (softmax x MF: they average 1) */
-    NW = W_G + MF * (GRMM_RANKING == 2)
+    W_M1 = W_G + MF * (GRMM_RANKING == 2), B_M1 = W_M1 + MH1 * E2, W_M2 = B_M1 + MH1, B_M2 = W_M2 + MH2 * MH1, W_M3 = B_M2 + MH2, B_M3 = W_M3 + MH2,
+    NW = GRMM_MOVEGRADE ? B_M3 + 1 : W_M1
 };
 
 typedef struct {
@@ -289,7 +309,8 @@ static bool phase_graded(i32 k, i32 q) { return q == 0 ? mv_count[k] > 0 : ph_co
 
 /* one player through the network: out[q] (standardised ranks; NAN when not graded). With grad: adds d(loss)/d(w)
    for the standardised target y (all outputs graded for that player). */
-typedef struct { f64 *h1, *h2, *sc; i32 cap; const f64 *dq; i32 half; u64 key; const u8 *mask; } Scratch;
+typedef struct { f64 *h1, *h2, *sc, *g1, *g2, *gv; i32 cap; const f64 *dq; i32 half; u64 key; const u8 *mask; } Scratch;   /* g1, g2, gv: the move head and each move's grade (GRMM_MOVEGRADE) */
+static u64 final_seed;             /* --seed: the final model's start */
 /* --multi: this thread's model's blanked signals (a Scratch without its own mask uses them) and its name for the log */
 static _Thread_local const u8 *cur_mask;
 static bool scale_ranks;   /* GRMM_SCALE_RANKS: the learned scale tied to the declared ranks (no halves): see train_mm */
@@ -376,7 +397,88 @@ static void hard_close_load(void) {
 static f64 confidence(i32 k) { pthread_once(&hard_close_once, hard_close_load); return hard_close[k] / (hard_close[k] + CONF); }
 #endif
 
+#if GRMM_MOVEGRADE
+/* The move-grade network. Every move: its encoding (as rank_mm), its attention score, and its own grade from the move head. Every group (0: the
+   whole game, 1..3: the phases): z = sum(e x grade) / sum(e) over the group's moves, e = exp(score - the group's highest score). */
+static void run_mg(const Net *net, i32 k, f64 *out, f64 y, f64 *grad, Scratch *s) {
+    const f64 *w = net->w;
+    i32 n = mv_count[k];
+    const u8 *mk = s->mask ? s->mask : cur_mask ? cur_mask : DEFAULT_MASK;
+    if (n > s->cap) {
+        s->cap = n * 2;
+        s->h1 = xrealloc(s->h1, (size_t)s->cap * E1 * sizeof(f64)); s->h2 = xrealloc(s->h2, (size_t)s->cap * E2 * sizeof(f64));
+        s->sc = xrealloc(s->sc, (size_t)s->cap * sizeof(f64));
+        s->g1 = xrealloc(s->g1, (size_t)s->cap * MH1 * sizeof(f64)); s->g2 = xrealloc(s->g2, (size_t)s->cap * MH2 * sizeof(f64));
+        s->gv = xrealloc(s->gv, (size_t)s->cap * sizeof(f64));
+    }
+    f64 cnt[NQ] = {0}, amax[NQ], asum[NQ] = {0}, num[NQ] = {0}, z[NQ];
+    for (i32 q = 0; q < NQ; q++) amax[q] = -INFINITY;
+    for (i32 m = 0; m < n; m++) {
+        const int16_t *xq = mv + ((size_t)mv_start[k] + m) * MF;
+        f64 x[MF];
+        for (i32 i = 0; i < MF; i++) x[i] = mk && mk[i] ? 0 : xq[i] / QSCALE;
+        f64 *h1 = s->h1 + (size_t)m * E1, *h2 = s->h2 + (size_t)m * E2, *g1 = s->g1 + (size_t)m * MH1, *g2 = s->g2 + (size_t)m * MH2;
+        for (i32 j = 0; j < E1; j++) { f64 a = w[B_E1 + j]; for (i32 i = 0; i < MF; i++) a += w[W_E1 + j * MF + i] * x[i]; h1[j] = tanh(a); }
+        for (i32 j = 0; j < E2; j++) { f64 a = w[B_E2 + j]; for (i32 i = 0; i < E1; i++) a += w[W_E2 + j * E1 + i] * h1[i]; h2[j] = tanh(a); }
+        i32 q = 1 + mv_phase[(size_t)mv_start[k] + m];
+        cnt[0]++; cnt[q]++;
+        f64 sc = 0, g = w[B_M3];
+        for (i32 j = 0; j < E2; j++) sc += w[W_AT + j] * h2[j];
+        s->sc[m] = sc;
+        if (sc > amax[0]) amax[0] = sc;
+        if (sc > amax[q]) amax[q] = sc;
+        for (i32 j = 0; j < MH1; j++) { f64 a = w[B_M1 + j]; for (i32 i = 0; i < E2; i++) a += w[W_M1 + j * E2 + i] * h2[i]; g1[j] = tanh(a); }
+        for (i32 j = 0; j < MH2; j++) { f64 a = w[B_M2 + j]; for (i32 i = 0; i < MH1; i++) a += w[W_M2 + j * MH1 + i] * g1[i]; g2[j] = tanh(a); g += w[W_M3 + j] * g2[j]; }
+        s->gv[m] = g;
+    }
+    for (i32 m = 0; m < n; m++) {
+        i32 q = 1 + mv_phase[(size_t)mv_start[k] + m];
+        f64 e0 = exp(s->sc[m] - amax[0]), eq = exp(s->sc[m] - amax[q]);
+        asum[0] += e0; asum[q] += eq;
+        num[0] += e0 * s->gv[m]; num[q] += eq * s->gv[m];
+    }
+    for (i32 q = 0; q < NQ; q++) z[q] = asum[q] > 0 ? num[q] / asum[q] : NAN;
+    out[0] = cnt[0] > 0 ? z[0] : NAN;
+    for (i32 q = 1; q < NQ; q++) out[q] = phase_graded(k, q) ? z[q] : NAN;
+    if (!grad || cnt[0] == 0) return;
+    f64 d[NQ];
+    for (i32 q = 0; q < NQ; q++) d[q] = isnan(out[q]) ? 0 : s->dq ? s->dq[q] : z[q] - y;
+    for (i32 m = 0; m < n; m++) {
+        const int16_t *xq = mv + ((size_t)mv_start[k] + m) * MF;
+        f64 x[MF];
+        for (i32 i = 0; i < MF; i++) x[i] = mk && mk[i] ? 0 : xq[i] / QSCALE;
+        const f64 *h1 = s->h1 + (size_t)m * E1, *h2 = s->h2 + (size_t)m * E2, *g1 = s->g1 + (size_t)m * MH1, *g2 = s->g2 + (size_t)m * MH2;
+        i32 q = 1 + mv_phase[(size_t)mv_start[k] + m];
+        f64 a0 = exp(s->sc[m] - amax[0]) / asum[0], aq = exp(s->sc[m] - amax[q]) / asum[q], g = s->gv[m];
+        f64 dg = d[0] * a0 + d[q] * aq;                                   /* z = sum a g */
+        f64 ds = d[0] * a0 * (g - z[0]) + (d[q] != 0 ? d[q] * aq * (g - z[q]) : 0);   /* through the softmax weights */
+        f64 dh[E2] = {0}, m2[MH2], m1[MH1] = {0};
+        grad[B_M3] += dg;
+        for (i32 j = 0; j < MH2; j++) { grad[W_M3 + j] += dg * g2[j]; m2[j] = dg * w[W_M3 + j] * (1 - g2[j] * g2[j]); grad[B_M2 + j] += m2[j];
+            for (i32 i = 0; i < MH1; i++) { grad[W_M2 + j * MH1 + i] += m2[j] * g1[i]; m1[i] += m2[j] * w[W_M2 + j * MH1 + i]; } }
+        for (i32 j = 0; j < MH1; j++) { f64 dd = m1[j] * (1 - g1[j] * g1[j]); grad[B_M1 + j] += dd;
+            for (i32 i = 0; i < E2; i++) { grad[W_M1 + j * E2 + i] += dd * h2[i]; dh[i] += dd * w[W_M1 + j * E2 + i]; } }
+        for (i32 j = 0; j < E2; j++) { grad[W_AT + j] += ds * h2[j]; dh[j] += ds * w[W_AT + j]; }
+        f64 d2[E2], d1[E1] = {0};
+        for (i32 j = 0; j < E2; j++) {
+            d2[j] = dh[j] * (1 - h2[j] * h2[j]);
+            grad[B_E2 + j] += d2[j];
+            for (i32 i = 0; i < E1; i++) { grad[W_E2 + j * E1 + i] += d2[j] * h1[i]; d1[i] += d2[j] * w[W_E2 + j * E1 + i]; }
+        }
+        for (i32 j = 0; j < E1; j++) {
+            f64 dd = d1[j] * (1 - h1[j] * h1[j]);
+            grad[B_E1 + j] += dd;
+            for (i32 i = 0; i < MF; i++) grad[W_E1 + j * MF + i] += dd * x[i];
+        }
+    }
+}
+#endif
+
 static void run(const Net *net, i32 k, f64 *out, f64 y, f64 *grad, Scratch *s) {
+#if GRMM_MOVEGRADE
+    run_mg(net, k, out, y, grad, s);
+    return;
+#endif
 #if SCALE
     cur_opts = net->opts;
 #endif
@@ -679,7 +781,7 @@ static void grow_snapshot(const Net *net, i32 chunk, i32 fed) {
         run(net, k, out, 0, NULL, &sc);
         if (!isnan(out[0])) v[n++] = (SD){out[0], players[k].p[0].declared};
     }
-    free(sc.h1); free(sc.h2); free(sc.sc);
+    free(sc.h1); free(sc.h2); free(sc.sc); free(sc.g1); free(sc.g2); free(sc.gv);
     f64 cov = 0, ms = 0, md = 0;
     for (i32 i = 0; i < n; i++) { ms += v[i].s; md += v[i].d; }
     ms /= n; md /= n;
@@ -829,7 +931,7 @@ static void train_mm(Net *net, i32 epochs, u64 seed) {
 #endif
     i32 n = 0, *rows = xrealloc(NULL, (size_t)n_players * sizeof *rows);
     for (i32 k = 0; k < n_players; k++) if (trainable(k)) rows[n++] = k;
-    if (n < 100) die("too few training players for rank_mm", NULL);
+    if (n < 4) die("too few training players for rank_mm", NULL);
     f64 s = 0, ss = 0;
     for (i32 r = 0; r < n; r++) s += players[rows[r]].p[0].declared;
     net->rank_mean = s / n;
@@ -841,7 +943,11 @@ static void train_mm(Net *net, i32 epochs, u64 seed) {
         {W_E1, B_E1, MF, E1}, {W_E2, B_E2, E1, E2}, {W_O1, B_O1, OIN, OH1}, {W_O2, B_O2, OH1, OH2}, {W_O3, B_O3, OH2, 1},
         {PHEAD + P_W1, PHEAD + P_B1, PIN, PH1}, {PHEAD + P_W2, PHEAD + P_B2, PH1, PH2}, {PHEAD + P_W3, PHEAD + P_B3, PH2, 1},
         {PHEAD + PHEAD_SIZE + P_W1, PHEAD + PHEAD_SIZE + P_B1, PIN, PH1}, {PHEAD + PHEAD_SIZE + P_W2, PHEAD + PHEAD_SIZE + P_B2, PH1, PH2}, {PHEAD + PHEAD_SIZE + P_W3, PHEAD + PHEAD_SIZE + P_B3, PH2, 1},
-        {PHEAD + 2 * PHEAD_SIZE + P_W1, PHEAD + 2 * PHEAD_SIZE + P_B1, PIN, PH1}, {PHEAD + 2 * PHEAD_SIZE + P_W2, PHEAD + 2 * PHEAD_SIZE + P_B2, PH1, PH2}, {PHEAD + 2 * PHEAD_SIZE + P_W3, PHEAD + 2 * PHEAD_SIZE + P_B3, PH2, 1}};
+        {PHEAD + 2 * PHEAD_SIZE + P_W1, PHEAD + 2 * PHEAD_SIZE + P_B1, PIN, PH1}, {PHEAD + 2 * PHEAD_SIZE + P_W2, PHEAD + 2 * PHEAD_SIZE + P_B2, PH1, PH2}, {PHEAD + 2 * PHEAD_SIZE + P_W3, PHEAD + 2 * PHEAD_SIZE + P_B3, PH2, 1},
+#if GRMM_MOVEGRADE
+        {W_M1, B_M1, E2, MH1}, {W_M2, B_M2, MH1, MH2}, {W_M3, B_M3, MH2, 1},   /* the move head, after the layers rank_mm starts (their random numbers as before) */
+#endif
+    };
     static _Thread_local bool decays[NW];
     memset(decays, 0, sizeof decays);
     for (size_t l = 0; l < sizeof layers / sizeof *layers; l++) {
@@ -1039,7 +1145,7 @@ static void train_mm(Net *net, i32 epochs, u64 seed) {
 #if SCALE
         if (cur_opts & O_LAD) ladder_fit(net, rows, n, &sc);   /* the second stage: the scale is frozen, the conversion learns to read it */
 #endif
-        free(sc.h1); free(sc.h2); free(sc.sc);
+        free(sc.h1); free(sc.h2); free(sc.sc); free(sc.g1); free(sc.g2); free(sc.gv);
     }
 #endif
     free(rows); free(pick);
@@ -1190,7 +1296,7 @@ static void *multi_worker(void *arg) {
                     M->pos[k] = scale_position(net, k, &sc);
 #endif
                 }
-            free(sc.h1); free(sc.h2); free(sc.sc);
+            free(sc.h1); free(sc.h2); free(sc.sc); free(sc.g1); free(sc.g2); free(sc.gv);
         } else {
             char path[PATH_MAX + 96];
             snprintf(path, sizeof path, "%s/%s/model.bin", m_dir, M->name);
@@ -1305,7 +1411,7 @@ static bool get_all(int fd, void *p, size_t n) { for (char *c = p; n; ) { ssize_
 
 int main(int argc, char **argv) {
     if (argc < 4) { fputs("usage: rank_mm OUT.bin --report REP.csv --engine ER.csv --extra VOL.csv --levels LV.csv --moves DUMP.f32 [--oof OOF.csv] [--grade GRADE.csv] [--folds 5] [--epochs 30]\n", stderr); return 2; }
-    const char *oof_path = NULL, *grade_path = NULL, *rechart_path = NULL, *moves_path = NULL, *player_folds_path = NULL, *attention_path = NULL;
+    const char *oof_path = NULL, *grade_path = NULL, *rechart_path = NULL, *moves_path = NULL, *player_folds_path = NULL, *attention_path = NULL, *cal_path = NULL;
     i32 epochs = 30;
     bool apply = false;
     const char *multi_path = NULL, *out_dir = NULL;
@@ -1329,6 +1435,8 @@ int main(int argc, char **argv) {
             else if (strcmp(kind, "--ai-level") == 0) ai_level_path = argv[k];
 #endif
             else if (strcmp(kind, "--attention") == 0) { attention_path = argv[k]; keep_move_info = true; }
+            else if (strcmp(kind, "--cal") == 0) cal_path = argv[k];
+            else if (strcmp(kind, "--seed") == 0) final_seed = (u64)strtoull(argv[k], NULL, 10);
             else if (strcmp(kind, "--train-servers") == 0) train_only = argv[k];
             else if (strcmp(kind, "--label-top") == 0) label_top = (i32)strtol(argv[k], NULL, 10);
             else if (strcmp(kind, "--ai-weight") == 0) ai_weight = (i32)strtol(argv[k], NULL, 10);
@@ -1411,6 +1519,7 @@ int main(int argc, char **argv) {
             run(&net, k, out, y, g, &sc);
             for (i32 t = 0; t < 40 + E2 * GRMM_ATTENTION; t++) {
                 i32 j = t >= 40 ? W_AT + t - 40 : (i32)(random_unit() * NW);   /* then every attention weight */
+                if (GRMM_MOVEGRADE && t < 40) { i32 r = (i32)(random_unit() * (W_O1 + NW - W_M1)); j = r < W_O1 ? r : W_M1 + r - W_O1; }   /* the weights it reads: encoder, attention, move head */
                 f64 keep = net.w[j], lp = 0, lm = 0;
                 net.w[j] = keep + 1e-5; run(&net, k, out, y, NULL, &sc);
                 for (i32 q = 0; q < NQ; q++) if (!isnan(out[q])) lp += 0.5 * (out[q] - y) * (out[q] - y);
@@ -1470,7 +1579,7 @@ int main(int argc, char **argv) {
             }
             fprintf(stderr, "fold %d of %d: %lld s\n", h + 1, n_folds, (long long)(time(NULL) - t0));
         }
-        free(sc.h1); free(sc.h2); free(sc.sc);
+        free(sc.h1); free(sc.h2); free(sc.sc); free(sc.g1); free(sc.g2); free(sc.gv);
         holdout = -1;
         static const char *QN[NQ] = {"overall", "opening", "middle", "end"};
         for (i32 q = 0; q < NQ; q++) {
@@ -1480,7 +1589,7 @@ int main(int argc, char **argv) {
         }
     }
     if (oof && fclose(oof) != 0) die("cannot write", oof_path);
-    { time_t t0 = time(NULL); holdout = -1; train_mm(&net, epochs, 0); fprintf(stderr, "final model: %lld s\n", (long long)(time(NULL) - t0)); }
+    { time_t t0 = time(NULL); holdout = -1; train_mm(&net, epochs, final_seed); fprintf(stderr, "final model: %lld s\n", (long long)(time(NULL) - t0)); }
     FILE *f = fopen(argv[1], "wb");
     if (!f || fwrite(&net, sizeof net, 1, f) != 1 || fclose(f) != 0) die("cannot write", argv[1]);
     printf("%s -> %s (%d weights)\n", GRMM_NAME, argv[1], NW);
@@ -1496,13 +1605,18 @@ grade:
         if (attention_path) {
             if (!GRMM_ATTENTION) die("--attention: this network has no attention", NULL);
             if (!(at = fopen(attention_path, "wb"))) die("cannot write", attention_path);
-            fputs("file,color,move,phase,points_lost,weight_game,weight_phase\r\n", at);
+            fputs(GRMM_MOVEGRADE ? "file,color,move,phase,points_lost,weight_game,weight_phase,score\r\n" : "file,color,move,phase,points_lost,weight_game,weight_phase\r\n", at);
         }
         for (i32 k = 0; k < n_players; k++) {
             if (!mv_count[k]) continue;
             f64 r[NQ];
             grade_of(&net, k, r, &sc);
-            for (i32 q = 0; q < NQ; q++) if (!isnan(r[q])) fprintf(g, "%s,%c,%s,%.2f\r\n", players[k].file, players[k].color, QN[q], r[q]);
+            for (i32 q = 0; q < NQ; q++) if (!isnan(r[q])) fprintf(g, GRMM_MOVEGRADE ? "%s,%c,%s,%.4f\r\n" : "%s,%c,%s,%.2f\r\n", players[k].file, players[k].color, QN[q], r[q]);
+            {   /* the side's own score per phase (20+ moves), and overall when the opening and the middle are graded */
+                f64 z[NQ]; run(&net, k, z, 0, NULL, &sc);
+                bool ok[NQ] = {phase_graded(k, 1) && phase_graded(k, 2), phase_graded(k, 1), phase_graded(k, 2), phase_graded(k, 3)};
+                for (i32 q = 0; q < NQ; q++) if (ok[q] && !isnan(z[q])) fprintf(g, "%s,%c,z_%s,%.4f\r\n", players[k].file, players[k].color, QN[q], z[q]);
+            }
 #if SCALE
             fprintf(g, "%s,%c,position,%.3f\r\n", players[k].file, players[k].color, scale_position(&net, k, &sc));   /* the learned scale itself */
 #endif
@@ -1523,13 +1637,24 @@ grade:
                 for (i32 m = 0; m < n; m++) {
                     size_t i = (size_t)mv_start[k] + m;
                     i32 q = 1 + mv_phase[i];
-                    fprintf(at, "%s,%c,%u,%s,%.2f,%.5f,%.5f\r\n", players[k].file, players[k].color, mv_number[i], QN[q], mv_loss[i],
+                    fprintf(at, GRMM_MOVEGRADE ? "%s,%c,%u,%s,%.2f,%.12g,%.12g" : "%s,%c,%u,%s,%.2f,%.5f,%.5f", players[k].file, players[k].color, mv_number[i], QN[q], mv_loss[i],
                             exp(sc.sc[m] - amax[0]) / asum[0], exp(sc.sc[m] - amax[q]) / asum[q]);
+                    if (GRMM_MOVEGRADE) fprintf(at, ",%.12g", sc.gv[m]);
+                    fputs("\r\n", at);
                 }
             }
             graded++;
         }
         if (at && fclose(at) != 0) die("cannot write", attention_path);
+#if GRMM_RANKING
+        if (cal_path) {   /* the score -> rank points of each output (cal_map reads between them) */
+            FILE *c = fopen(cal_path, "wb");
+            if (!c) die("cannot write", cal_path);
+            fputs("phase,score,rank\r\n", c);
+            for (i32 q = 0; q < NQ; q++) for (i32 i = 0; i < net.cal_n[q]; i++) fprintf(c, "%s,%.6f,%.3f\r\n", QN[q], net.cal_s[q][i], net.cal_r[q][i]);
+            if (fclose(c) != 0) die("cannot write", cal_path);
+        }
+#endif
         if (fclose(g) != 0) die("cannot write", grade_path);
         printf("graded %d players -> %s\n", graded, grade_path);
     }

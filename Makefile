@@ -9,7 +9,7 @@
 #   make BIN=out/bin             build elsewhere (then set GORANK_MODELS to the models folder to run them)
 #   make LZMA_CFLAGS=-I... LZMA_LIBS=...   liblzma elsewhere than the system's
 CFLAGS      ?= -O2
-CFLAGS      += -std=c17 -Wall -Wno-unused-function -Wno-unused-result
+CFLAGS      += -std=c17 -D_DEFAULT_SOURCE -Wall -Wno-unused-function -Wno-unused-result
 LDFLAGS     ?= -static
 LZMA_CFLAGS ?=
 LZMA_LIBS   ?= -llzma
@@ -34,14 +34,14 @@ endif
 SAME    := -O2 -ffp-contract=off
 
 # the steps of a game's analysis (docs/HOW_IT_WORKS.md): programs that read KataGo's answers ...
-JSON    := game_review analyse ai_scores engine_rank volatility viewer_export rank_moves rank_repeats rank_repeats_zq
+JSON    := game_review analyse ai_scores engine_rank volatility viewer_export rank_moves rank_repeats_zq
 # ... and programs that read only tables
 PLAIN   := report phase_quality rank_phases
-# the models' own programs: RC5-S-0QW (rank_curves), MS7-S-0QP (rank_stretch, rank_stretch_g), CB1-J-000's two parts
-# (rank_mc2, rank_wr)
-MODEL   := rank_curves rank_stretch rank_stretch_g rank_mc2 rank_wr
+# the models' own programs: RC5-S-0QW (rank_curves), MS7-S-0QP (rank_stretch, rank_stretch_g), CB2-J-000's two parts
+# (rank_mc2s, rank_hp)
+MODEL   := rank_curves rank_stretch rank_stretch_g rank_mc2s rank_hp
 # one grader per model (models/<NAME>/grade.c)
-GRADERS := rc5-s-0qw ms7-s-0qp cb1-j-000
+GRADERS := rc5-s-0qw ms7-s-0qp cb2-j-000
 # the one command for a game: analysis, every model's grades, a table
 FRONT   := goranks
 ALL     := $(FRONT) $(JSON) $(PLAIN) $(MODEL) $(GRADERS)
@@ -55,7 +55,7 @@ $(BIN):
 $(BIN)/yyjson.o: $(YYJSON)/yyjson.c | $(BIN)
 	$(CC) $(CFLAGS) -w -c -o $@ $<
 
-$(call X,$(JSON)): $(BIN)/%$(EXE): src/%.c src/common.h src/platform.h src/rawin.h $(BIN)/yyjson.o | $(BIN)
+$(call X,$(JSON)): $(BIN)/%$(EXE): src/%.c src/common.h src/platform.h src/rawin.h src/phase_rule.h src/phases.h $(BIN)/yyjson.o | $(BIN)
 	$(CC) $(CFLAGS) -I$(YYJSON) $(LZMA_CFLAGS) -o $@ $< $(BIN)/yyjson.o $(LZMA_LIBS) $(ICONV) -lz -lm -lpthread $(LDFLAGS)
 
 $(call X,$(PLAIN)): $(BIN)/%$(EXE): src/%.c src/platform.h src/phases.h | $(BIN)
@@ -69,17 +69,18 @@ $(call X,rank_curves): src/rank_curves.c src/phases.h $(BIN)/yyjson.o | $(BIN)
 $(call X,rank_stretch rank_stretch_g): $(BIN)/%$(EXE): src/%.c | $(BIN)
 	$(CC) $(SAME) -std=gnu17 -static -o $@ $< -lm -lpthread
 
-# CB1-J-000's opening and middle (MC2-C-040): the per-move table has 45 values a move (index, phase, 35 signals, 8 cells)
-$(call X,rank_mc2): src/rank_mc2.c src/rank_mm.c src/rank_nn.c src/rank_train.c src/rank_play.h src/platform.h | $(BIN)
+# CB2-J-000's opening and middle (MC2-S-041), the training and the grading: the per-move table has 45 values a move
+# (index, phase, 35 signals, 8 cells)
+$(call X,rank_mc2s): src/rank_mc2s.c src/rank_mmg.c src/rank_nn.c src/rank_train.c src/rank_play.h src/platform.h src/phase_rule.h src/phases.h | $(BIN)
 	$(CC) $(CFLAGS) $(SAME) -DDUMP_STRIDE='(2+35+8)' -o $@ $< $(LDFLAGS) -lm -lpthread
 
-# CB1-J-000's endgame (MS4-M-0QW)
-$(call X,rank_wr): src/rank_wr.c | $(BIN)
+# CB2-J-000's endgame (MS5-S-0QW): the training and the grading
+$(call X,rank_hp): src/rank_hp.c src/phases.h | $(BIN)
 	$(CC) $(SAME) -std=gnu17 -o $@ $< $(LDFLAGS) -lm -lpthread
 
 $(call X,rc5-s-0qw): models/RC5-S-0QW/grade.c src/common.h src/platform.h | $(BIN)
 $(call X,ms7-s-0qp): models/MS7-S-0QP/grade.c src/common.h src/platform.h | $(BIN)
-$(call X,cb1-j-000): models/CB1-J-000/grade.c src/common.h src/platform.h | $(BIN)
+$(call X,cb2-j-000): models/CB2-J-000/grade.c src/common.h src/platform.h | $(BIN)
 $(call X,goranks): src/goranks.c src/common.h src/platform.h | $(BIN)
 $(call X,$(GRADERS) $(FRONT)):
 	$(CC) $(CFLAGS) -o $@ $< $(LDFLAGS) -lm

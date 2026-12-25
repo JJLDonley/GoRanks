@@ -28,6 +28,7 @@
 
 #include "yyjson.h"
 #include "rawin.h"
+#include "phase_rule.h"
 
 typedef int32_t i32;
 typedef int64_t i64;
@@ -41,7 +42,15 @@ static const f64 WINRATE_LIMITS[CLASSES - 1] = {0.02, 0.05, 0.10, 0.20};  /* Gif
 #define DECIDED_LEAD 30.0   /* ai_scores.DECIDED_LEAD */
 #define PHASES 4
 static const char *PHASE_NAMES[PHASES] = {"overall", "opening", "middle", "end"};
-static const i64 PHASE_FROM[PHASES] = {1, 1, 61, 151}, PHASE_TO[PHASES] = {1000000, 60, 150, 1000000};
+static i64 PHASE_FROM[PHASES] = {1, 1, 61, 151}, PHASE_TO[PHASES] = {1000000, 60, 150, 1000000};   /* fixed marks; by the game's length: phase_marks() */
+/* GORANK_PHASES=length (phase_rule.h): the marks of a game of game_moves moves */
+static void phase_marks(i64 game_moves) {
+    if (!phases_by_length()) return;
+    i64 open = opening_end((int)game_moves);
+    bool end = game_moves >= ENDGAME_FROM_LENGTH;
+    PHASE_TO[1] = open; PHASE_FROM[2] = open + 1;
+    PHASE_TO[2] = end ? MIDDLE_END : 1000000; PHASE_FROM[3] = end ? MIDDLE_END + 1 : 1000001;
+}
 
 typedef struct { const char *s; size_t n; } Str;   /* borrowed text (from the game's JSON document) */
 typedef struct { char *s; size_t n, cap; } Text;   /* a growing output buffer */
@@ -320,6 +329,7 @@ static bool game_rows(yyjson_val *g) {
         steps[n_steps++] = (Step){t + 1, color, fabs(d), py_min(py_max(-sign * d, 0.0), CAP),
                                   has_w ? py_max(-sign * (w1 - w0), 0.0) : 0.0, has_w, flip};
     }
+    { Str name = dict_get(g, "file") ? str_of(dict_get(g, "file")) : (Str){"", 0}; phase_marks(phase_game_moves(name.s ? name.s : "", name.s ? name.n : 0, (long)yyjson_arr_size(dict_get(g, "moves")))); }
     for (i32 phase = 0; phase < PHASES; phase++) {   /* the steps are in move order: a phase is one stretch */
         i32 a = 0, b;
         while (a < n_steps && steps[a].move < PHASE_FROM[phase]) a++;

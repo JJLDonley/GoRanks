@@ -33,6 +33,7 @@
 
 #include "yyjson.h"
 #include "rawin.h"
+#include "phase_rule.h"
 
 typedef int32_t i32;
 typedef int64_t i64;
@@ -563,7 +564,9 @@ static void game_rows(yyjson_val *g) {
             text_fmt(&row, ",%lld", (long long)(t + 1));
             if (levels_file && has_q) {
                 size_t head = row.n;
-                text_fmt(&row, ",%g\r\n", q);
+                /* GORANK_PHASES=length: the game's length as a fifth value, for the phase of the move (phase_rule.h) */
+                if (phases_by_length()) text_fmt(&row, ",%g,%ld\r\n", q, phase_game_moves(file.s, file.n, (long)yyjson_arr_size(dict_need(g, "moves"))));
+                else text_fmt(&row, ",%g\r\n", q);
                 fwrite(row.s, 1, row.n, levels_file);
                 row.n = head;
             }
@@ -734,7 +737,7 @@ int main(int argc, char **argv) {
     if (*levels_out) {
         levels_file = fopen(levels_out, "wb");
         if (!levels_file) die("cannot write", levels_out);
-        fputs("file,color,move,level\r\n", levels_file);
+        fputs(phases_by_length() ? "file,color,move,level,game_moves\r\n" : "file,color,move,level\r\n", levels_file);
     }
     if (*moves_out) {
         moves_file = gzopen(moves_out, "wb9");

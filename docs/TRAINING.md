@@ -7,8 +7,8 @@ about every position.
 The analysed games are not in this repository: a full search of every move of that many games is far too large. This
 page says how each model is rebuilt from analysed games of your own.
 
-RC5-S-0QW and MS7-S-0QP never read a rank. The levels of the games are used afterwards, to read the finished scale as
-grades.
+RC5-S-0QW, MS7-S-0QP and the endgame part of CB2-J-000 never read a rank. The levels of the games are used afterwards,
+to read the finished scale as grades.
 
 ## From your own games
 
@@ -48,14 +48,41 @@ training and looked at afterwards. The whole recipe, with every setting, is in
 [models/MS7-S-0QP/contract.json](../models/MS7-S-0QP/contract.json). The training build used `-O3 -march=native`; the
 grader is built without machine-specific instructions so that it gives the same numbers everywhere.
 
-## CB1-J-000
+## CB2-J-000
 
-Nothing is trained for CB1-J-000 itself: it joins two models that were trained before.
+Nothing is trained for CB2-J-000 itself: it joins two models, each trained on its own. Both read the per-move table
+RC5-S-0QW reads:
 
-- **MC2-C-040** (opening, middle): `src/rank_mc2.c` over `src/rank_mm.c`. The weights and the grader are exact. The
-  training program has changed since this model was trained, so today's source does not reproduce these weights.
-- **MS4-M-0QW** (endgame): `src/rank_wr.c`, training and grading in one file. This part was trained on analysis
-  at 100 visits a move.
+```
+bin/rank_phases     moves_ph.f32    moves.f32    45 --lengths lengths.csv
+bin/rank_repeats_zq moves_ph_rz.f32 moves_ph.f32 45 RAW... --keep 20,20,10
+```
+
+**MC2-S-041** (opening, middle) also reads the scored tables. They are made again with the phases marked as in the
+per-move table: step 2 above with `GORANK_PHASES=length` and `GORANK_LENGTHS=lengths.csv` set. Then, with
+`GORANK_PHASES=length`:
+
+```
+bin/rank_mc2s OUT.bin --report report.csv --engine engine_rank.csv --extra volatility.csv --levels levels.csv \
+    --train-servers LIST --label-top 12 --ai-weight 5 --folds 0 --epochs 30 --threads 6 --seed 0 \
+    --moves moves_ph_rz.f32 --cal OUT.cal.csv
+```
+
+`report.csv` holds each side's declared rank and server; the training compares pairs of games by that rank.
+`--train-servers` lists the servers of the report whose games train, `--label-top 12` is the level of engine games
+and `--ai-weight 5` feeds them five times. 30 passes.
+
+**MS5-S-0QW** (endgame), with `MS4_RANKING=lost` set:
+
+```
+bin/rank_hp train OUT/ moves_ph_rz.f32 45 SIDES.csv PLAYERS.csv 14
+```
+
+`SIDES.csv` lists the sides to train on (`file,color`; a third column is not read) and `PLAYERS.csv` their
+players (`file,color,player`). 14 passes. `end.json` is then written from the finished model: each level's average
+endgame place over the training games, made to rise.
+
+Every setting and rule of both parts is in [models/CB2-J-000/contract.json](../models/CB2-J-000/contract.json).
 
 ## What a contract is
 

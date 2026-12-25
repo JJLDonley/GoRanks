@@ -280,7 +280,7 @@ static i32 level_fixed(f64 dscore, f64 dwr, f64 share, bool top) {
 
 static i64 n_games, n_moves_read, n_human, n_repeats, n_mistakes;
 
-/* RANK_MOVES_DUMP=FILE (MM1, src/rank_mm.c: the merged model's move input): every move of every
+/* RANK_MOVES_DUMP=FILE (MM1, src/rank_mmg.c: the merged model's move input): every move of every
    labelled and test player as DUMP_COLS f32: the player's index (OUT_PREFIX.players.csv order: see main), the phase
    (0 opening, 1 middle, 2 end), then MOVE_FEATURES numbers:
      0 log(1 + points lost)   1 win rate lost (0..1)   2 KataGo's top candidate   3 within 0.1 point of it
